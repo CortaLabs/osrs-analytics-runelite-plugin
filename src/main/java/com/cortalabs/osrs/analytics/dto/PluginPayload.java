@@ -23,7 +23,7 @@ public class PluginPayload
 	/** RuneScape display name (1-12 chars). */
 	public String rsn;
 
-	/** World number (300-600). Required for session events, optional otherwise. */
+	/** World number (300-999). Required for session events, optional otherwise. */
 	public Integer world;
 
 	/** Event time as an ISO-8601 UTC string (e.g. {@code 2026-07-16T18:41:02.123Z}). */

@@ -984,5 +984,43 @@ public class DtoSerializationTest
 
 		JsonObject o = json(batch);
 		assertFalse("null position must be absent from the wire", o.has("position"));
+		assertFalse("null live_state must be absent from the wire", o.has("live_state"));
+	}
+
+	@Test
+	public void sessionEventAndLiveStateSerializeExtendedWorldAndHeartbeatFields()
+	{
+		SessionEvent event = new SessionEvent();
+		event.rsn = "SeaKing";
+		event.world = 604;
+		event.worldTypes = Arrays.asList("MEMBERS");
+		event.timestamp = "2026-11-29T12:00:00Z";
+		event.pluginVersion = "1.12.0";
+		event.sessionId = "sid-604";
+		event.event = SessionEvent.EventType.LOGIN;
+
+		JsonObject evObj = json(event);
+		assertEquals(604, evObj.get("world").getAsInt());
+		assertEquals("MEMBERS", evObj.getAsJsonArray("world_types").get(0).getAsString());
+
+		LiveState live = new LiveState();
+		live.world = 674;
+		live.currentActivityBucket = "woodcutting";
+		live.runEnergy = 88;
+
+		BatchPayload batch = new BatchPayload();
+		batch.rsn = "SeaKing";
+		batch.world = 674;
+		batch.timestamp = "2026-11-29T12:00:00Z";
+		batch.pluginVersion = "1.12.0";
+		batch.liveState = live;
+
+		JsonObject batchObj = json(batch);
+		assertTrue(batchObj.has("live_state"));
+		JsonObject lsObj = batchObj.getAsJsonObject("live_state");
+		assertEquals(674, lsObj.get("world").getAsInt());
+		assertEquals("woodcutting", lsObj.get("current_activity_bucket").getAsString());
+		assertEquals(88, lsObj.get("run_energy").getAsInt());
+		assertFalse("null vitals must stay omitted", lsObj.has("hitpoints_current"));
 	}
 }

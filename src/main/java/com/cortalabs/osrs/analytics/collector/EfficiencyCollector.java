@@ -84,7 +84,7 @@ public class EfficiencyCollector
 			return;
 		}
 		int world = client.getWorld();
-		if (world < 300 || world > 600)
+		if (!Payloads.isValidWorld(world))
 		{
 			// Transient out-of-range read (state transition): skip so a spurious value
 			// never fabricates a world hop or a mis-attributed tick.
@@ -124,6 +124,36 @@ public class EfficiencyCollector
 	}
 
 	/**
+	 * Read-only, non-destructive snapshot of the active session's efficiency counters.
+	 * Returns {@code null} when disabled or no ticks have been observed yet.
+	 */
+	public LiveProgress liveProgress()
+	{
+		if (!config.enabled() || !config.trackEfficiency())
+		{
+			return null;
+		}
+		return accumulator.snapshotProgress();
+	}
+
+	/** Immutable snapshot of live in-session efficiency tick counters. */
+	public static final class LiveProgress
+	{
+		public final String sessionId;
+		public final int activeTicks;
+		public final int idleTicks;
+		public final int durationTicks;
+
+		LiveProgress(String sessionId, int activeTicks, int idleTicks, int durationTicks)
+		{
+			this.sessionId = sessionId;
+			this.activeTicks = activeTicks;
+			this.idleTicks = idleTicks;
+			this.durationTicks = durationTicks;
+		}
+	}
+
+	/**
 	 * In-memory, per-session efficiency accumulator. Client-free so the active/idle
 	 * split, world-hop count, and account-switch clear are testable with plain data.
 	 */
@@ -156,7 +186,7 @@ public class EfficiencyCollector
 		}
 
 		/** Bind the current account; a change clears the accumulator first (I4). */
-		void bindAccount(long accountHash)
+		synchronized void bindAccount(long accountHash)
 		{
 			if (accountHash != account)
 			{
@@ -166,7 +196,7 @@ public class EfficiencyCollector
 		}
 
 		/** Fold one witnessed game tick: classify active/idle and track world hops. */
-		void recordTick(int mouseIdleTicks, int keyboardIdleTicks, int world, String rsn)
+		synchronized void recordTick(int mouseIdleTicks, int keyboardIdleTicks, int world, String rsn)
 		{
 			if (!active)
 			{
@@ -190,43 +220,52 @@ public class EfficiencyCollector
 			}
 		}
 
-		boolean hasData()
+		synchronized LiveProgress snapshotProgress()
+		{
+			if (!hasData())
+			{
+				return null;
+			}
+			return new LiveProgress(sessionId, activeTicks(), idleTicks(), durationTicks());
+		}
+
+		synchronized boolean hasData()
 		{
 			return active && (activeTicks + idleTicks) > 0;
 		}
 
-		String sessionId()
+		synchronized String sessionId()
 		{
 			return sessionId;
 		}
 
-		String rsn()
+		synchronized String rsn()
 		{
 			return rsn;
 		}
 
-		int activeTicks()
+		synchronized int activeTicks()
 		{
 			return (int) Math.min(activeTicks, Integer.MAX_VALUE);
 		}
 
-		int idleTicks()
+		synchronized int idleTicks()
 		{
 			return (int) Math.min(idleTicks, Integer.MAX_VALUE);
 		}
 
-		int worldHops()
+		synchronized int worldHops()
 		{
 			return worldHops;
 		}
 
-		int durationTicks()
+		synchronized int durationTicks()
 		{
 			return (int) Math.min(activeTicks + idleTicks, Integer.MAX_VALUE);
 		}
 
 		/** Drop the session's accumulated state. Leaves the bound account intact. */
-		void clear()
+		synchronized void clear()
 		{
 			sessionId = null;
 			rsn = null;

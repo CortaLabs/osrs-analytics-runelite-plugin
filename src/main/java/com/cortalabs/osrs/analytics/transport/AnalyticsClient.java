@@ -17,6 +17,7 @@ import com.cortalabs.osrs.analytics.dto.EquipmentState;
 import com.cortalabs.osrs.analytics.dto.FarmingState;
 import com.cortalabs.osrs.analytics.dto.GeTrade;
 import com.cortalabs.osrs.analytics.dto.LivePosition;
+import com.cortalabs.osrs.analytics.dto.LiveState;
 import com.cortalabs.osrs.analytics.dto.LootDrop;
 import com.cortalabs.osrs.analytics.dto.NpcKillCounts;
 import com.cortalabs.osrs.analytics.dto.PluginPayload;
@@ -182,6 +183,7 @@ public class AnalyticsClient
 	 * read on the scheduler thread in {@link #positionEvent}. Never touches the client.
 	 */
 	private volatile Supplier<LivePosition> positionSupplier;
+	private volatile Supplier<LiveState> liveStateSupplier;
 	/**
 	 * Last valid account envelope witnessed by enqueue(). It gives a quiet-game
 	 * position heartbeat the same RSN/world/version authority as the most recent
@@ -219,6 +221,15 @@ public class AnalyticsClient
 	public void setPositionSupplier(Supplier<LivePosition> positionSupplier)
 	{
 		this.positionSupplier = positionSupplier;
+	}
+
+	/**
+	 * Provide the source of the per-post {@code live_state} heartbeat block. Polled
+	 * once per batch on the scheduler thread and omitted when {@code null}.
+	 */
+	public void setLiveStateSupplier(Supplier<LiveState> liveStateSupplier)
+	{
+		this.liveStateSupplier = liveStateSupplier;
 	}
 
 	/**
@@ -621,6 +632,11 @@ public class AnalyticsClient
 				default:
 					break;
 			}
+		}
+		Supplier<LiveState> stateSupplier = liveStateSupplier;
+		if (stateSupplier != null)
+		{
+			batch.liveState = stateSupplier.get();
 		}
 		return batch;
 	}

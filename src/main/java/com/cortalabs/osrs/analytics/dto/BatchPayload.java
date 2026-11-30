@@ -23,6 +23,13 @@ public class BatchPayload extends PluginPayload
 	 */
 	public LivePosition position;
 
+	/**
+	 * Best-effort live player heartbeat (vitals, world metadata, rolling activity,
+	 * and non-destructive session tick counters). Null when unavailable or disabled.
+	 */
+	@SerializedName("live_state")
+	public LiveState liveState;
+
 	public List<SessionEvent> sessions;
 
 	@SerializedName("xp_snapshots")

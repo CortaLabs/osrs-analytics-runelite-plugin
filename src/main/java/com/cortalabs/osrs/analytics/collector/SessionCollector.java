@@ -9,6 +9,7 @@ import com.cortalabs.osrs.analytics.dto.SessionEvent;
 import com.cortalabs.osrs.analytics.transport.AnalyticsClient;
 import com.cortalabs.osrs.analytics.transport.EventCategory;
 import java.time.Instant;
+import java.util.List;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import net.runelite.api.Client;
@@ -36,6 +37,8 @@ public class SessionCollector
 	private int lastWorld;
 	/** Cached at login: at LOGIN_SCREEN the local player is gone, so the logout needs it. */
 	private String sessionRsn;
+	/** Cached world types alongside lastWorld so logout retains the session's world tags. */
+	private List<String> sessionWorldTypes;
 
 	@Inject
 	public SessionCollector(Client client, AnalyticsClient analytics, AnalyticsConfig config, SessionContext sessions)
@@ -70,6 +73,11 @@ public class SessionCollector
 	{
 		if (!enabled())
 		{
+			if (active)
+			{
+				active = false;
+				sessionWorldTypes = null;
+			}
 			return;
 		}
 		if (client.getGameState() != GameState.LOGGED_IN)
@@ -82,7 +90,7 @@ public class SessionCollector
 			return;
 		}
 		int world = client.getWorld();
-		if (world < 300 || world > 600)
+		if (!Payloads.isValidWorld(world))
 		{
 			return;
 		}
@@ -93,6 +101,7 @@ public class SessionCollector
 		else if (world != lastWorld)
 		{
 			lastWorld = world;
+			sessionWorldTypes = Payloads.worldTypes(client);
 			emit(rsn, world, SessionEvent.EventType.WORLD_HOP, null);
 		}
 	}
@@ -102,6 +111,7 @@ public class SessionCollector
 		active = true;
 		sessionId = sessions.current();
 		sessionRsn = rsn;
+		sessionWorldTypes = Payloads.worldTypes(client);
 		loginEpochSeconds = Instant.now().getEpochSecond();
 		lastWorld = world;
 		emit(rsn, world, SessionEvent.EventType.LOGIN, null);
@@ -116,6 +126,7 @@ public class SessionCollector
 		active = false;
 		if (!enabled())
 		{
+			sessionWorldTypes = null;
 			return;
 		}
 		// Before 1.10.0 this read the local player, which is gone at LOGIN_SCREEN, so
@@ -123,10 +134,12 @@ public class SessionCollector
 		String rsn = sessionRsn;
 		if (rsn == null)
 		{
+			sessionWorldTypes = null;
 			return;
 		}
 		int duration = (int) Math.max(0, Instant.now().getEpochSecond() - loginEpochSeconds);
 		emit(rsn, lastWorld, SessionEvent.EventType.LOGOUT, duration);
+		sessionWorldTypes = null;
 		// WOM-style "update on logout": push the session end (and whatever else is
 		// queued) promptly instead of waiting for the next periodic flush.
 		analytics.flushNow();
@@ -140,6 +153,7 @@ public class SessionCollector
 		event.sessionId = sessionId;
 		event.event = type;
 		event.durationSeconds = durationSeconds;
+		event.worldTypes = sessionWorldTypes;
 		analytics.enqueue(EventCategory.SESSION, event);
 	}
 }

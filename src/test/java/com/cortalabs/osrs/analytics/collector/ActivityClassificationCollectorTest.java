@@ -13,6 +13,8 @@ import java.util.regex.Pattern;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -145,5 +147,46 @@ public class ActivityClassificationCollectorTest
 		List<ActivityBreakdown.ActivityBucket> buckets = acc.buckets();
 		assertEquals(1, buckets.size());
 		assertTrue("one tick must still be >= 1 second", secondsFor(buckets, AnimationActivityMap.IDLE) >= 1);
+	}
+
+	@Test
+	public void rollingSnapshotReadsNonIdleWindowsWithoutAlteringLogoutTotals()
+	{
+		long[] clock = {10_000L};
+		ActivityAccumulator acc = new ActivityAccumulator(
+			new AnimationActivityMap(), () -> "sid-roll", () -> clock[0]);
+		acc.bindAccount(1L);
+
+		// 3 woodcutting ticks at t=10s
+		for (int i = 0; i < 3; i++)
+		{
+			acc.recordTick(879, "SeaKing");
+		}
+		// Idle ticks should not overwrite lastNonIdleBucket
+		acc.recordTick(-1, "SeaKing");
+
+		ActivityClassificationCollector.RollingSnapshot early = acc.rollingSnapshot();
+		assertNotNull(early);
+		assertEquals(AnimationActivityMap.WOODCUTTING, early.currentActivityBucket);
+		assertEquals(Integer.valueOf(3), early.recentActivity5m.get(AnimationActivityMap.WOODCUTTING));
+		assertEquals(Integer.valueOf(3), early.recentActivity15m.get(AnimationActivityMap.WOODCUTTING));
+
+		// Advance 6 minutes -> woodcutting aged out of 5m window, remains in 15m window; add mining
+		clock[0] += 6 * 60_000L;
+		acc.recordTick(624, "SeaKing");
+		acc.recordTick(624, "SeaKing");
+
+		ActivityClassificationCollector.RollingSnapshot later = acc.rollingSnapshot();
+		assertNotNull(later);
+		assertEquals(AnimationActivityMap.MINING, later.currentActivityBucket);
+		assertNull(later.recentActivity5m.get(AnimationActivityMap.WOODCUTTING));
+		assertEquals(Integer.valueOf(2), later.recentActivity5m.get(AnimationActivityMap.MINING));
+		assertEquals(Integer.valueOf(3), later.recentActivity15m.get(AnimationActivityMap.WOODCUTTING));
+		assertEquals(Integer.valueOf(2), later.recentActivity15m.get(AnimationActivityMap.MINING));
+
+		// Session-end logout totals must remain 100% unmutated by rolling reads
+		List<ActivityBreakdown.ActivityBucket> logoutBuckets = acc.buckets();
+		assertEquals(2, secondsFor(logoutBuckets, AnimationActivityMap.WOODCUTTING));
+		assertEquals(1, secondsFor(logoutBuckets, AnimationActivityMap.MINING));
 	}
 }
