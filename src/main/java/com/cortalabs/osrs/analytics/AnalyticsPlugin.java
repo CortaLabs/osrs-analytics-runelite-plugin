@@ -13,6 +13,7 @@ import com.cortalabs.osrs.analytics.collector.DiaryCollector;
 import com.cortalabs.osrs.analytics.collector.EfficiencyCollector;
 import com.cortalabs.osrs.analytics.collector.EquipmentCollector;
 import com.cortalabs.osrs.analytics.collector.DwmsStorageCollector;
+import com.cortalabs.osrs.analytics.collector.NativeStorageCollector;
 import com.cortalabs.osrs.analytics.collector.FarmingCollector;
 import com.cortalabs.osrs.analytics.collector.GeTradeCollector;
 import com.cortalabs.osrs.analytics.collector.LivePositionCollector;
@@ -170,6 +171,9 @@ public class AnalyticsPlugin extends Plugin
 	private DwmsStorageCollector dwmsStorageCollector;
 
 	@Inject
+	private NativeStorageCollector nativeStorageCollector;
+
+	@Inject
 	private CollectionLogCollector collectionLogCollector;
 
 	@Inject
@@ -210,6 +214,7 @@ public class AnalyticsPlugin extends Plugin
 			npcKillCollector,
 			farmingCollector,
 			dwmsStorageCollector,
+			nativeStorageCollector,
 			collectionLogCollector,
 			bankCollector,
 			nameChangeCollector,

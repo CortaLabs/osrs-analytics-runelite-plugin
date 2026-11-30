@@ -131,6 +131,9 @@ public class DwmsStorageCollector
 	static final Set<String> NATIVE_OWNED = Set.of(
 		"world/bank", "coins/bank", "coins/inventory", "carryable/inventory", "carryable/equipment");
 
+	/** GIM shared storage: never personal property. */
+	static final Set<String> GROUP_SHARED = Set.of("world/group storage");
+
 	/**
 	 * Parse a storages-response addressed to us. Returns null when the message is not a
 	 * v1 response for {@link #SOURCE_NAME}; otherwise the containers (possibly empty).
@@ -183,7 +186,8 @@ public class DwmsStorageCollector
 			c.name = name;
 			c.key = n == 1 ? name : name + " #" + n;
 			c.lastUpdated = lastUpdated(storage.get("lastUpdated"), now);
-			c.ownershipScope = "personal";
+			c.ownershipScope = GROUP_SHARED.contains(category + "/" + name.toLowerCase(Locale.ROOT))
+				? "group_shared" : "personal";
 			c.items = items;
 			out.add(c);
 		}

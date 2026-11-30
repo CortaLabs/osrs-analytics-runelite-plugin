@@ -89,6 +89,15 @@ public class DwmsStorageCollectorTest
 	}
 
 	@Test
+	public void groupStorageIsTaggedGroupShared()
+	{
+		List<StorageReport.Container> out = DwmsStorageCollector.parse(response("osrs-analytics", 1, Arrays.asList(
+			storage("world", "Group Storage", 1L, 1127, 1L), storage("world", "Seed Vault", 1L, 5295, 3L))), NOW);
+		assertEquals("group_shared", out.get(0).ownershipScope);
+		assertEquals("personal", out.get(1).ownershipScope);
+	}
+
+	@Test
 	public void futureTimestampsBeyondSkewAreUnknown()
 	{
 		assertNull(DwmsStorageCollector.lastUpdated(NOW.toEpochMilli() + 3_600_000L, NOW));
