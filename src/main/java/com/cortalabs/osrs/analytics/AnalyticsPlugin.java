@@ -23,6 +23,7 @@ import com.cortalabs.osrs.analytics.collector.PanelStateTracker;
 import com.cortalabs.osrs.analytics.collector.QuestCollector;
 import com.cortalabs.osrs.analytics.collector.RegionTimeShareCollector;
 import com.cortalabs.osrs.analytics.collector.SessionCollector;
+import com.cortalabs.osrs.analytics.collector.PlaytimeCollector;
 import com.cortalabs.osrs.analytics.collector.SignalEventCollector;
 import com.cortalabs.osrs.analytics.collector.SlayerCollector;
 import com.cortalabs.osrs.analytics.collector.XpCollector;
@@ -156,6 +157,9 @@ public class AnalyticsPlugin extends Plugin
 	private SlayerCollector slayerCollector;
 
 	@Inject
+	private PlaytimeCollector playtimeCollector;
+
+	@Inject
 	private NpcKillCollector npcKillCollector;
 
 	@Inject
@@ -198,6 +202,7 @@ public class AnalyticsPlugin extends Plugin
 			signalEventCollector,
 			geTradeCollector,
 			slayerCollector,
+			playtimeCollector,
 			npcKillCollector,
 			farmingCollector,
 			collectionLogCollector,

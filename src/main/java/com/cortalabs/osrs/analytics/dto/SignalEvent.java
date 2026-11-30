@@ -72,7 +72,10 @@ public class SignalEvent extends PluginPayload
 		COMPLETION_COUNT,
 		/** A chat-caught "New item added to your collection log: X" (1.9.0). */
 		@SerializedName("collection_log")
-		COLLECTION_LOG
+		COLLECTION_LOG,
+		/** Total time played in minutes from VarClient 526 (1.13.0); not a chat signal. */
+		@SerializedName("playtime")
+		PLAYTIME
 	}
 
 	/** Clamp a witnessed line to the wire contract's 500-char maximum. */
