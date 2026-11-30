@@ -27,6 +27,23 @@ public class FarmingObservation extends PluginPayload
 
 	public List<Varbit> varbits;
 
+	/** Bird house space varps (1626-1629); only on Fossil Island plane 0, else absent. */
+	public List<Varp> varps;
+
+	public static class Varp
+	{
+		@SerializedName("varp_id")
+		public int varpId;
+
+		public int value;
+
+		public Varp(int varpId, int value)
+		{
+			this.varpId = varpId;
+			this.value = value;
+		}
+	}
+
 	public static class Varbit
 	{
 		@SerializedName("varbit_id")

@@ -54,4 +54,17 @@ public class FarmingObservationCollectorTest
 		assertEquals(255, first.get("value").getAsInt());
 		assertEquals(2826, o.get("x").getAsInt());
 	}
+
+	@Test
+	public void birdhouseVarpsOnlyOnFossilIslandSurface()
+	{
+		assertTrue(FarmingObservationCollector.onFossilIsland(new WorldPoint(3677, 3882, 0)));
+		org.junit.Assert.assertFalse(FarmingObservationCollector.onFossilIsland(new WorldPoint(3677, 3882, 1)));
+		org.junit.Assert.assertFalse(FarmingObservationCollector.onFossilIsland(new WorldPoint(2813, 3463, 0)));
+		org.junit.Assert.assertNull(FarmingObservationCollector.birdhouseVarps(null));
+		JsonObject o = new Gson().toJsonTree(FarmingObservationCollector.birdhouseVarps(new int[]{27, 0, 1, 3})
+			.get(0)).getAsJsonObject();
+		assertEquals(1626, o.get("varp_id").getAsInt());
+		assertEquals(27, o.get("value").getAsInt());
+	}
 }

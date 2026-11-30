@@ -51,6 +51,16 @@ public class FarmingObservationCollector
 		4963, 4964, 7904, 7905, 7906, 7907, 7908, 7909, 7910, 7911, 7912,
 	};
 
+	/** Bird house space varps (catalog {@code birdhouses.spaces}: Meadow N/S, Valley N/S). */
+	static final int[] BIRDHOUSE_VARPS = {1626, 1627, 1628, 1629};
+
+	/**
+	 * Catalog {@code birdhouses.regions}: RuneLite reads the bird house varps only here on
+	 * plane 0, where the game keeps them current.
+	 */
+	static final Set<Integer> FOSSIL_ISLAND_REGIONS = Collections.unmodifiableSet(new HashSet<>(
+		java.util.Arrays.asList(14650, 14651, 14652, 14906, 14907, 15162, 15163)));
+
 	/** Catalog {@code region_index} keys (data/farming_catalog, RuneLite 1.13.8). */
 	static final Set<Integer> FARM_MAP_REGIONS;
 
@@ -126,7 +136,12 @@ public class FarmingObservationCollector
 	@Subscribe
 	public void onVarbitChanged(VarbitChanged event)
 	{
-		if (TRANSMIT_SET.contains(event.getVarbitId()) && pendingTicks < 0)
+		boolean birdhouse = false;
+		for (int varp : BIRDHOUSE_VARPS)
+		{
+			birdhouse |= event.getVarpId() == varp;
+		}
+		if ((TRANSMIT_SET.contains(event.getVarbitId()) || birdhouse) && pendingTicks < 0)
 		{
 			pendingTicks = SETTLE_TICKS;
 		}
@@ -175,11 +190,42 @@ public class FarmingObservationCollector
 		{
 			values[i] = client.getVarbitValue(TRANSMIT_VARBITS[i]);
 		}
-		if (!guard.changed(client.getAccountHash(), "farming", signature(location, values)))
+		int[] birdhouses = null;
+		if (onFossilIsland(location))
+		{
+			birdhouses = new int[BIRDHOUSE_VARPS.length];
+			for (int i = 0; i < birdhouses.length; i++)
+			{
+				birdhouses[i] = client.getVarpValue(BIRDHOUSE_VARPS[i]);
+			}
+		}
+		String sig = signature(location, values) + (birdhouses == null ? "" : java.util.Arrays.toString(birdhouses));
+		if (!guard.changed(client.getAccountHash(), "farming", sig))
 		{
 			return;
 		}
-		analytics.enqueue(EventCategory.FARMING_OBSERVATION, build(client, rsn, location, values));
+		FarmingObservation payload = build(client, rsn, location, values);
+		payload.varps = birdhouseVarps(birdhouses);
+		analytics.enqueue(EventCategory.FARMING_OBSERVATION, payload);
+	}
+
+	static boolean onFossilIsland(WorldPoint p)
+	{
+		return p.getPlane() == 0 && FOSSIL_ISLAND_REGIONS.contains(p.getRegionID());
+	}
+
+	static List<FarmingObservation.Varp> birdhouseVarps(int[] values)
+	{
+		if (values == null)
+		{
+			return null;
+		}
+		List<FarmingObservation.Varp> out = new ArrayList<>(values.length);
+		for (int i = 0; i < values.length; i++)
+		{
+			out.add(new FarmingObservation.Varp(BIRDHOUSE_VARPS[i], values[i]));
+		}
+		return out;
 	}
 
 	static FarmingObservation build(Client client, String rsn, WorldPoint location, int[] values)
