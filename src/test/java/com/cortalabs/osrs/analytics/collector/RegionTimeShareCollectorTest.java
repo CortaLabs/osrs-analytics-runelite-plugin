@@ -144,4 +144,21 @@ public class RegionTimeShareCollectorTest
 		assertEquals(10, ticksFor(capped, 12850));
 		assertEquals(20, ticksFor(capped, 12851));
 	}
+
+	@Test
+	public void partialDrainKeepsTheSessionAndCountsOnlyNewTicks()
+	{
+		RegionAccumulator acc = new RegionAccumulator();
+		acc.recordTick(12850, "SeaKing");
+		acc.recordTick(12850, "SeaKing");
+		String session = acc.sessionId();
+		assertEquals(2, acc.ticksSinceDrain());
+		acc.drainTicks();
+		assertEquals(0, acc.ticksSinceDrain());
+		assertEquals("drained ticks are not re-sent", false, acc.hasData());
+		acc.recordTick(12851, "SeaKing");
+		assertEquals("a partial flush never starts a new session", session, acc.sessionId());
+		assertEquals(1, ticksFor(acc.regions(), 12851));
+		assertEquals("drained region absent", -1, ticksFor(acc.regions(), 12850));
+	}
 }

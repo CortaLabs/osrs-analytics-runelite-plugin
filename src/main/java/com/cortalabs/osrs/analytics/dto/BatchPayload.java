@@ -84,4 +84,7 @@ public class BatchPayload extends PluginPayload
 
 	@SerializedName("farming_observations")
 	public List<FarmingObservation> farmingObservations;
+
+	@SerializedName("ge_offers")
+	public List<GeOffers> geOffers;
 }

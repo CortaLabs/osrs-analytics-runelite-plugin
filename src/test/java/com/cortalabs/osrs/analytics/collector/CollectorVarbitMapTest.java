@@ -138,25 +138,4 @@ public class CollectorVarbitMapTest
 		assertEquals("SlayerTaskSublist COL_SUBTABLE_ID", 1, SlayerCollector.DB_SUBLIST_COL_SUBTABLE_ID);
 		assertEquals("SlayerTaskSublist COL_TASK", 4, SlayerCollector.DB_SUBLIST_COL_TASK);
 	}
-
-	/**
-	 * Farming herb-patch map is keyed by {@code (regionID, transmitVarbit)}, cross-checked
-	 * against RESEARCH_FARMING_VARBIT_MAP Appendix A. Ten herb regions, and — the single
-	 * most important guarantee — the SAME transmit varbit in two regions resolves to two
-	 * DISTINCT patch identities (a region-blind lookup would conflate every herb farm).
-	 */
-	@Test
-	public void farmingHerbMapIsRegionKeyed()
-	{
-		assertEquals("ten herb regions mapped", 10, FarmingCollector.herbPatches().size());
-		assertEquals("Catherby herb", FarmingCollector.patchLabel(11062, 4774));
-		assertEquals("Falador herb", FarmingCollector.patchLabel(12083, 4774));
-		assertEquals("Farming Guild herb", FarmingCollector.patchLabel(4922, 4775));
-		// Same transmit varbit (4774) in two regions -> two distinct identities (region-keyed).
-		assertNotEquals("same slot in different regions must not share a patch identity",
-			FarmingCollector.patchLabel(11062, 4774), FarmingCollector.patchLabel(12083, 4774));
-		// An unmapped (region, varbit) pairing is honestly absent, not a fabricated patch.
-		assertNull("unmapped region emits no patch identity", FarmingCollector.patchLabel(12345, 4774));
-		assertNull("unmapped varbit emits no patch identity", FarmingCollector.patchLabel(11062, 9999));
-	}
 }

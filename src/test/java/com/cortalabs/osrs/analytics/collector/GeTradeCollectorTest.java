@@ -59,12 +59,15 @@ public class GeTradeCollectorTest
 	}
 
 	@Test
-	public void cancelledOffersNeverEmit()
+	public void cancelledOffersEmitOnceForTheirFilledPart()
 	{
+		// Hill 7: a cancelled offer is terminal; its filled part is a real trade (the
+		// collector drops zero-fill cancels). Emitted once, re-armed by the next offer.
 		GeSlotTracker t = new GeSlotTracker(GeTradeCollector.GE_SLOTS);
 		assertFalse(t.shouldEmit(ACC, 2, GrandExchangeOfferState.BUYING));
-		assertFalse("a cancelled buy is not a trade", t.shouldEmit(ACC, 2, GrandExchangeOfferState.CANCELLED_BUY));
-		assertFalse("a cancelled sell is not a trade", t.shouldEmit(ACC, 3, GrandExchangeOfferState.CANCELLED_SELL));
+		assertTrue("cancelled buy is terminal", t.shouldEmit(ACC, 2, GrandExchangeOfferState.CANCELLED_BUY));
+		assertFalse("resync of the same cancel", t.shouldEmit(ACC, 2, GrandExchangeOfferState.CANCELLED_BUY));
+		assertTrue("cancelled sell is terminal", t.shouldEmit(ACC, 3, GrandExchangeOfferState.CANCELLED_SELL));
 	}
 
 	@Test

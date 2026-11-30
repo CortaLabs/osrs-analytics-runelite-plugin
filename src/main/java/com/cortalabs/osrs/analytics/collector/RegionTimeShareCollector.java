@@ -51,6 +51,9 @@ import net.runelite.client.eventbus.Subscribe;
 @Singleton
 public class RegionTimeShareCollector
 {
+	/** ~5 minutes of game ticks between partial flushes of an open session. */
+	static final int PARTIAL_FLUSH_TICKS = 500;
+
 	/** Wire cap (I3): matches the server's {@code regions} max_length. */
 	static final int MAX_REGIONS = 256;
 
@@ -96,6 +99,13 @@ public class RegionTimeShareCollector
 		}
 		accumulator.bindAccount(client.getAccountHash());
 		accumulator.recordTick(location.getRegionID(), rsn);
+		if (accumulator.ticksSinceDrain() >= PARTIAL_FLUSH_TICKS)
+		{
+			// Open-session visibility: ship the ticks so far under the SAME session id.
+			// The backend sums rows per region, so partial rows add up exactly.
+			send();
+			accumulator.drainTicks();
+		}
 	}
 
 	@Subscribe
@@ -110,10 +120,15 @@ public class RegionTimeShareCollector
 
 	private void flush()
 	{
+		send();
+		accumulator.clear();
+	}
+
+	private void send()
+	{
 		if (!accumulator.hasData() || accumulator.rsn() == null)
 		{
 			// Witnessed-or-absent: nothing accumulated (or no attributable rsn) -> no row.
-			accumulator.clear();
 			return;
 		}
 		RegionTimeShare payload = new RegionTimeShare();
@@ -121,7 +136,6 @@ public class RegionTimeShareCollector
 		payload.sessionId = accumulator.sessionId();
 		payload.regions = accumulator.regions();
 		analytics.enqueue(EventCategory.REGION_TIME, payload);
-		accumulator.clear();
 	}
 
 	/**
@@ -166,6 +180,7 @@ public class RegionTimeShareCollector
 		private String sessionId;
 		private String rsn;
 		private boolean active;
+		private long sinceDrain;
 
 		RegionAccumulator()
 		{
@@ -197,6 +212,20 @@ public class RegionTimeShareCollector
 			}
 			this.rsn = rsn;
 			ticks.merge(regionId, 1L, Long::sum);
+			sinceDrain++;
+		}
+
+		/** Ticks recorded since the last drain/clear. */
+		long ticksSinceDrain()
+		{
+			return sinceDrain;
+		}
+
+		/** Drop the shipped ticks but keep the session id, rsn and active flag. */
+		void drainTicks()
+		{
+			ticks.clear();
+			sinceDrain = 0;
 		}
 
 		boolean hasData()
@@ -223,6 +252,7 @@ public class RegionTimeShareCollector
 		void clear()
 		{
 			ticks.clear();
+			sinceDrain = 0;
 			sessionId = null;
 			rsn = null;
 			active = false;
