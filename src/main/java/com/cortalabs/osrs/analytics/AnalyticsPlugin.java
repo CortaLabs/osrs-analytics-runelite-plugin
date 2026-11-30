@@ -15,6 +15,7 @@ import com.cortalabs.osrs.analytics.collector.EquipmentCollector;
 import com.cortalabs.osrs.analytics.collector.DwmsStorageCollector;
 import com.cortalabs.osrs.analytics.collector.NativeStorageCollector;
 import com.cortalabs.osrs.analytics.collector.FarmingCollector;
+import com.cortalabs.osrs.analytics.collector.FarmingObservationCollector;
 import com.cortalabs.osrs.analytics.collector.GeTradeCollector;
 import com.cortalabs.osrs.analytics.collector.LivePositionCollector;
 import com.cortalabs.osrs.analytics.collector.LiveStateCollector;
@@ -168,6 +169,9 @@ public class AnalyticsPlugin extends Plugin
 	private FarmingCollector farmingCollector;
 
 	@Inject
+	private FarmingObservationCollector farmingObservationCollector;
+
+	@Inject
 	private DwmsStorageCollector dwmsStorageCollector;
 
 	@Inject
@@ -213,6 +217,7 @@ public class AnalyticsPlugin extends Plugin
 			playtimeCollector,
 			npcKillCollector,
 			farmingCollector,
+			farmingObservationCollector,
 			dwmsStorageCollector,
 			nativeStorageCollector,
 			collectionLogCollector,
@@ -392,6 +397,7 @@ public class AnalyticsPlugin extends Plugin
 		lanes.put("slayer_tasks", on && config.trackSlayerTasks());
 		lanes.put("npc_kills", on && config.trackNpcKills());
 		lanes.put("farming_state", on && config.trackFarmingState());
+		lanes.put("farming_observations", on && config.trackFarmingState());
 		lanes.put("storage_reports", on && config.trackStorage());
 		lanes.put("position", on && config.trackLivePosition());
 		lanes.put("collection_log", on && config.trackCollectionLog());

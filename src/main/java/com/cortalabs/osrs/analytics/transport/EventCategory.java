@@ -41,5 +41,7 @@ public enum EventCategory
 	// as gameplay events by AnalyticsClient.
 	POSITION,
 	// Hill 6 extended storage (1.14.0), appended to preserve every ordinal.
-	STORAGE_REPORT
+	STORAGE_REPORT,
+	// Hill 5 raw farming transmit varbits (1.15.0), appended to preserve every ordinal.
+	FARMING_OBSERVATION
 }

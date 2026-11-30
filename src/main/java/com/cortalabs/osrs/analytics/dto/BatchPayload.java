@@ -81,4 +81,7 @@ public class BatchPayload extends PluginPayload
 
 	@SerializedName("storage_reports")
 	public List<StorageReport> storageReports;
+
+	@SerializedName("farming_observations")
+	public List<FarmingObservation> farmingObservations;
 }

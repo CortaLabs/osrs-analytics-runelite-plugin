@@ -16,6 +16,7 @@ import com.cortalabs.osrs.analytics.dto.EfficiencyEnvelope;
 import com.cortalabs.osrs.analytics.dto.EquipmentState;
 import com.cortalabs.osrs.analytics.dto.FarmingState;
 import com.cortalabs.osrs.analytics.dto.StorageReport;
+import com.cortalabs.osrs.analytics.dto.FarmingObservation;
 import com.cortalabs.osrs.analytics.dto.GeTrade;
 import com.cortalabs.osrs.analytics.dto.LivePosition;
 import com.cortalabs.osrs.analytics.dto.LiveState;
@@ -629,6 +630,9 @@ public class AnalyticsClient
 					break;
 				case STORAGE_REPORT:
 					batch.storageReports = add(batch.storageReports, (StorageReport) p);
+					break;
+				case FARMING_OBSERVATION:
+					batch.farmingObservations = add(batch.farmingObservations, (FarmingObservation) p);
 					break;
 				case POSITION:
 					batch.position = e.position();
