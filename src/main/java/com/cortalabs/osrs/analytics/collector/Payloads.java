@@ -14,6 +14,9 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Properties;
 import net.runelite.api.Client;
+import net.runelite.api.coords.WorldPoint;
+import net.runelite.api.coords.LocalPoint;
+import net.runelite.api.WorldView;
 import net.runelite.api.Player;
 import net.runelite.api.WorldType;
 
@@ -158,6 +161,32 @@ public final class Payloads
 	 * within the backend's accepted 300-999 range (otherwise left null, which is
 	 * valid for every payload except session events).
 	 */
+	/**
+	 * The player's REAL map location. Inside an instance (POH, bosses, raids…)
+	 * {@code getWorldLocation()} returns synthetic instance coordinates (x >= 6400) that
+	 * no map reference can name; {@code fromLocalInstance} maps them to the template
+	 * tile they were copied from, and is identical outside instances. Sub-world-views
+	 * (a Sailing boat deck) keep {@code getWorldLocation()}.
+	 */
+	public static WorldPoint playerLocation(Client client, Player player)
+	{
+		if (player == null)
+		{
+			return null;
+		}
+		WorldView view = player.getWorldView();
+		LocalPoint local = player.getLocalLocation();
+		if (local != null && (view == null || view.isTopLevel()))
+		{
+			WorldPoint real = WorldPoint.fromLocalInstance(client, local);
+			if (real != null)
+			{
+				return real;
+			}
+		}
+		return player.getWorldLocation();
+	}
+
 	public static void base(PluginPayload payload, Client client, String rsn)
 	{
 		payload.rsn = rsn;

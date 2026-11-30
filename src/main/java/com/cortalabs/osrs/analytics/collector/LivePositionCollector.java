@@ -97,7 +97,7 @@ public class LivePositionCollector
 			holder.invalidate();
 			return;
 		}
-		WorldPoint location = player.getWorldLocation();
+		WorldPoint location = Payloads.playerLocation(client, player);
 		if (location == null)
 		{
 			holder.invalidate();

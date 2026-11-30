@@ -84,7 +84,7 @@ public class RegionTimeShareCollector
 		{
 			return;
 		}
-		WorldPoint location = player.getWorldLocation();
+		WorldPoint location = Payloads.playerLocation(client, player);
 		if (location == null)
 		{
 			return;
