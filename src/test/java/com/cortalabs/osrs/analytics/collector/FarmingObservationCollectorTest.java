@@ -43,12 +43,13 @@ public class FarmingObservationCollectorTest
 	@Test
 	public void payloadMatchesTheBackendContract()
 	{
-		int[] values = new int[26];
+		int[] values = new int[29];
 		values[0] = 255;
 		FarmingObservation p = FarmingObservationCollector.build(null, "x", new WorldPoint(2826, 3694, 0), values);
 		JsonObject o = new Gson().toJsonTree(p).getAsJsonObject();
 		assertEquals(11321, o.get("region_id").getAsInt());
-		assertEquals(26, o.getAsJsonArray("varbits").size());
+		assertEquals(29, o.getAsJsonArray("varbits").size());
+		assertEquals(7963, o.getAsJsonArray("varbits").get(28).getAsJsonObject().get("varbit_id").getAsInt());
 		JsonObject first = o.getAsJsonArray("varbits").get(0).getAsJsonObject();
 		assertEquals(4771, first.get("varbit_id").getAsInt());
 		assertEquals(255, first.get("value").getAsInt());

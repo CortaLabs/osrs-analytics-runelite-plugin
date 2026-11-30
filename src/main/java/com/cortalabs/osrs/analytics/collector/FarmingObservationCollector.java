@@ -51,6 +51,12 @@ public class FarmingObservationCollector
 		4963, 4964, 7904, 7905, 7906, 7907, 7908, 7909, 7910, 7911, 7912,
 	};
 
+	/** Farming Guild contract varbits (catalog {@code contracts}: COMPLETE, LEVEL, TYPE). */
+	static final int[] CONTRACT_VARBITS = {7961, 7962, 7963};
+
+	/** Everything snapshotted: transmit slots then contract varbits (29, server max 32). */
+	static final int[] SNAPSHOT_VARBITS;
+
 	/** Bird house space varps (catalog {@code birdhouses.spaces}: Meadow N/S, Valley N/S). */
 	static final int[] BIRDHOUSE_VARPS = {1626, 1627, 1628, 1629};
 
@@ -85,8 +91,11 @@ public class FarmingObservationCollector
 			r.add(id);
 		}
 		FARM_MAP_REGIONS = Collections.unmodifiableSet(r);
+		SNAPSHOT_VARBITS = new int[TRANSMIT_VARBITS.length + CONTRACT_VARBITS.length];
+		System.arraycopy(TRANSMIT_VARBITS, 0, SNAPSHOT_VARBITS, 0, TRANSMIT_VARBITS.length);
+		System.arraycopy(CONTRACT_VARBITS, 0, SNAPSHOT_VARBITS, TRANSMIT_VARBITS.length, CONTRACT_VARBITS.length);
 		Set<Integer> v = new HashSet<>();
-		for (int id : TRANSMIT_VARBITS)
+		for (int id : SNAPSHOT_VARBITS)
 		{
 			v.add(id);
 		}
@@ -185,10 +194,10 @@ public class FarmingObservationCollector
 		{
 			return;
 		}
-		int[] values = new int[TRANSMIT_VARBITS.length];
+		int[] values = new int[SNAPSHOT_VARBITS.length];
 		for (int i = 0; i < values.length; i++)
 		{
-			values[i] = client.getVarbitValue(TRANSMIT_VARBITS[i]);
+			values[i] = client.getVarbitValue(SNAPSHOT_VARBITS[i]);
 		}
 		int[] birdhouses = null;
 		if (onFossilIsland(location))
@@ -242,7 +251,11 @@ public class FarmingObservationCollector
 		List<FarmingObservation.Varbit> varbits = new ArrayList<>(values.length);
 		for (int i = 0; i < values.length; i++)
 		{
-			varbits.add(new FarmingObservation.Varbit(TRANSMIT_VARBITS[i], values[i] & 0xFF));
+			if (values[i] >= 0 && values[i] <= 255)
+			{
+				// Out-of-range values are omitted (unobserved), never masked into a wrong value.
+				varbits.add(new FarmingObservation.Varbit(SNAPSHOT_VARBITS[i], values[i]));
+			}
 		}
 		payload.varbits = varbits;
 		return payload;
