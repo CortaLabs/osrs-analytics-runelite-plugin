@@ -940,6 +940,40 @@ public class DtoSerializationTest
 		assertEquals(1, o.getAsJsonArray("farming_state").size());
 	}
 
+	@Test
+	public void storageReportUsesContractFieldsAndOmitsUnknownTimes()
+	{
+		StorageReport report = new StorageReport();
+		report.rsn = "Zezima";
+		report.pluginVersion = "1.14.0";
+		report.source = "dwms";
+		report.sourceProtocolVersion = 1;
+		report.reportScope = "complete_nonempty";
+		StorageReport.Container c = new StorageReport.Container();
+		c.category = "poh";
+		c.key = "Armour case";
+		c.name = "Armour case";
+		c.ownershipScope = "personal";
+		StorageReport.Item item = new StorageReport.Item();
+		item.itemId = 1127;
+		item.quantity = 3_000_000_000L;
+		c.items = Arrays.asList(item);
+		report.containers = Arrays.asList(c);
+		BatchPayload batch = new BatchPayload();
+		batch.storageReports = Arrays.asList(report);
+
+		JsonObject o = json(batch).getAsJsonArray("storage_reports").get(0).getAsJsonObject();
+		assertEquals("dwms", o.get("source").getAsString());
+		assertEquals(1, o.get("source_protocol_version").getAsInt());
+		assertEquals("complete_nonempty", o.get("report_scope").getAsString());
+		JsonObject container = o.getAsJsonArray("containers").get(0).getAsJsonObject();
+		assertFalse("null last_updated is omitted", container.has("last_updated"));
+		assertEquals("personal", container.get("ownership_scope").getAsString());
+		JsonObject wireItem = container.getAsJsonArray("items").get(0).getAsJsonObject();
+		assertEquals(1127, wireItem.get("item_id").getAsInt());
+		assertEquals(3_000_000_000L, wireItem.get("quantity").getAsLong());
+	}
+
 	// --- Live position (task #17) — a once-per-post envelope field, not a list ---
 
 	@Test

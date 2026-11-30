@@ -51,6 +51,7 @@ public class AnalyticsConfigTest
 		assertFalse(config.trackNpcKills());
 		assertFalse(config.trackFarmingState());
 		assertFalse(config.trackLivePosition());
+		assertFalse(config.trackStorage());
 
 		assertFalse(config.trackCollectionLog());
 		assertFalse(config.trackBank());

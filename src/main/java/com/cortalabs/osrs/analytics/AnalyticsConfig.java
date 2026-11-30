@@ -232,6 +232,12 @@ public interface AnalyticsConfig extends Config
 		return false;
 	}
 
+	@ConfigItem(keyName = "trackStorage", name = "Extended storage (via Dude, Where's My Stuff)", description = "Sends the storages the Dude, Where's My Stuff plugin tracks (POH, STASH, seed vault, rune pouch, coffers, death storage…) so Catherby can find your items. Needs that plugin installed; does nothing without it. Bank, worn and inventory use their own toggles.", section = categoriesSection, position = 17)
+	default boolean trackStorage()
+	{
+		return false;
+	}
+
 	// --- Private data (OFF by default) ---
 
 	@ConfigItem(
