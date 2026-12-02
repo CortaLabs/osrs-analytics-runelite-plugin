@@ -30,19 +30,21 @@ public final class QuestHelperCollector
 	private final AnalyticsConfig config;
 	private final SessionContext sessions;
 	private final QuestHelperAdapter adapter;
+	private final EquipmentCollector equipment;
 	private QuestHelperObservation last;
 	private int ticks;
 	private int lastSentTick;
 
 	@Inject
 	QuestHelperCollector(Client client, AnalyticsClient analytics, AnalyticsConfig config,
-		SessionContext sessions, QuestHelperAdapter adapter)
+		SessionContext sessions, QuestHelperAdapter adapter, EquipmentCollector equipment)
 	{
 		this.client = client;
 		this.analytics = analytics;
 		this.config = config;
 		this.sessions = sessions;
 		this.adapter = adapter;
+		this.equipment = equipment;
 	}
 
 	@Subscribe(priority = -1) // after Quest Helper's GameTick update
@@ -71,6 +73,14 @@ public final class QuestHelperCollector
 			return;
 		}
 		Map<String, Object> context = adapter.observe();
+		if (context.containsKey("helper") && equipment != null)
+		{
+			String digest = equipment.confirmLoadout();
+			if (digest != null)
+			{
+				context.put("loadout_sha256", digest);
+			}
+		}
 		if (!sameLogin || !context.equals(last.context) || ticks - lastSentTick >= REFRESH_TICKS)
 		{
 			publish(rsn, session, client.getWorld(), context);

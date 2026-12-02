@@ -77,13 +77,15 @@ public class LiveStateCollector
 			holder.invalidate();
 			return;
 		}
-		if (client.getGameState() != GameState.LOGGED_IN || Payloads.rsn(client) == null)
+		String rsn = client.getGameState() == GameState.LOGGED_IN ? Payloads.rsn(client) : null;
+		if (rsn == null)
 		{
 			holder.invalidate();
 			return;
 		}
 
 		LiveState state = new LiveState();
+		state.observedRsn = rsn;
 		int world = client.getWorld();
 		state.world = Payloads.isValidWorld(world) ? Integer.valueOf(world) : null;
 		state.worldTypes = Payloads.worldTypes(client);
@@ -162,7 +164,7 @@ public class LiveStateCollector
 	public void onGameStateChanged(GameStateChanged event)
 	{
 		GameState gameState = event.getGameState();
-		if (gameState == GameState.LOGIN_SCREEN || gameState == GameState.CONNECTION_LOST)
+		if (gameState == GameState.LOGIN_SCREEN || gameState == GameState.CONNECTION_LOST || gameState == GameState.HOPPING)
 		{
 			holder.invalidate();
 		}

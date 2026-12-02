@@ -652,7 +652,11 @@ public class AnalyticsClient
 		Supplier<LiveState> stateSupplier = liveStateSupplier;
 		if (stateSupplier != null)
 		{
-			batch.liveState = stateSupplier.get();
+			LiveState snapshot = stateSupplier.get();
+			if (snapshot != null && rsn.equals(snapshot.observedRsn))
+			{
+				batch.liveState = snapshot;
+			}
 		}
 		return batch;
 	}

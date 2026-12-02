@@ -16,6 +16,9 @@ import java.util.Map;
  */
 public class LiveState
 {
+	/** Local envelope guard, never serialized. */
+	public transient String observedRsn;
+
 	public Integer world;
 
 	@SerializedName("world_types")

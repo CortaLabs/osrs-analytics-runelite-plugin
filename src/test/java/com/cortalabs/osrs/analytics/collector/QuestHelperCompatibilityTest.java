@@ -12,6 +12,8 @@ import java.net.URLClassLoader;
 import java.util.List;
 import java.util.Map;
 import net.runelite.api.Client;
+import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.widgets.Widget;
 import net.runelite.client.plugins.Plugin;
 import org.junit.Test;
 import static org.junit.Assert.*;
@@ -38,6 +40,9 @@ public class QuestHelperCompatibilityTest
 			boolean[] active = {false};
 			int[] scriptOutput = {1};
 			int[] progression = {0};
+			Widget[] options = {option("Select an Option"), option("Yes."), option("No.")};
+			Widget menu = (Widget) Proxy.newProxyInstance(Widget.class.getClassLoader(), new Class<?>[]{Widget.class},
+				(p, m, a) -> m.getName().equals("getDynamicChildren") ? options : m.getName().equals("isHidden") ? false : null);
 			Client client = (Client) Proxy.newProxyInstance(Client.class.getClassLoader(), new Class<?>[]{Client.class},
 				(p, m, a) ->
 				{
@@ -46,6 +51,7 @@ public class QuestHelperCompatibilityTest
 						case "getIntStack": return scriptOutput;
 						case "getVarbitValue": return progression[0];
 						case "getVarpValue": return 0;
+						case "getWidget": return a.length == 1 && Integer.valueOf(InterfaceID.Chatmenu.OPTIONS).equals(a[0]) ? menu : null;
 						default: return null;
 					}
 				});
@@ -67,6 +73,8 @@ public class QuestHelperCompatibilityTest
 			assertEquals("active", first.get("status"));
 			assertEquals("NOT_STARTED", part(first, "helper").get("quest_state"));
 			assertEquals(List.of("Talk to Edmond in East Ardougne."), part(first, "step").get("instruction"));
+			assertEquals(List.of("Yes."), part(first, "step").get("matching_dialogue_choices"));
+			assertEquals(List.of("Yes.", "No."), part(first, "step").get("visible_dialogue_choices"));
 			assertEquals("Starting off", firstPanel(first).get("title"));
 			assertEquals(2566, part(part(first, "step"), "target").get("x"));
 			assertTrue(((List<?>) part(part(first, "step"), "target").get("ids")).size() > 0);
@@ -99,6 +107,7 @@ public class QuestHelperCompatibilityTest
 			Map<String, Object> nested = adapter.observe();
 			assertEquals("active", nested.get("status"));
 			assertEquals(100, part(nested, "helper").get("raw_progress"));
+			assertEquals(2, ((List<?>) part(nested, "step").get("nested_path")).size());
 			assertTrue(((List<?>) part(nested, "step").get("instruction")).contains("Go to the bottom floor of the library."));
 			assertEquals("object", part(part(nested, "step"), "target").get("kind"));
 
@@ -131,6 +140,12 @@ public class QuestHelperCompatibilityTest
 			active[0] = false;
 			assertEquals("disabled", adapter.observe().get("status"));
 		}
+	}
+
+	private static Widget option(String text)
+	{
+		return (Widget) Proxy.newProxyInstance(Widget.class.getClassLoader(), new Class<?>[]{Widget.class},
+			(p, m, a) -> m.getName().equals("getText") ? text : m.getName().equals("isHidden") ? false : null);
 	}
 
 	private static Object helper(ClassLoader loader, Client client, String key) throws Exception

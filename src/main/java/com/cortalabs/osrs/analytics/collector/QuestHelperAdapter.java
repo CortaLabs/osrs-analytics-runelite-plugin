@@ -24,10 +24,13 @@ import javax.inject.Singleton;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.coords.WorldPoint;
+import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.widgets.Widget;
 import net.runelite.client.externalplugins.ExternalPluginManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginManager;
 import net.runelite.client.ui.overlay.components.PanelComponent;
+import net.runelite.client.util.Text;
 
 /**
  * Optional, read-only compatibility boundary for Quest Helper 4.18.1's step model.
@@ -141,10 +144,11 @@ final class QuestHelperAdapter
 
 	private static final class Bindings
 	{
-		private final Class<?> pluginType, baseStep, detailed, owner, conditional, detailedOwner, npc, object, item, basic;
+		private final Class<?> pluginType, baseStep, detailed, owner, conditional, detailedOwner, npc, object, item, basic, widgetHighlight;
 		private final Method getSelected, getQuestState, getRawProgress, containsStep;
 		private final Field conditionalChild, ownerChild, conditionalRequirements, ownerRequirements, stepText;
 		private final Field npcId, npcAlternates, objectId, objectAlternates, basicStage, requirementNote;
+		private final Field mustBeUnequipped, highlightedWidgetId;
 		private final Map<Class<?>, Map<String, Method>> getters = new HashMap<>();
 		private Object panelHelper, panelSidebar, panelLeaf;
 		private List<PanelMatch> panelMatches = Collections.emptyList();
@@ -183,6 +187,9 @@ final class QuestHelperAdapter
 			objectAlternates = field(object, "alternateObjectIDs");
 			basicStage = field(basic, "var");
 			requirementNote = field(type(loader, "requirements.AbstractRequirement"), "tooltip");
+			mustBeUnequipped = field(item, "mustBeUnequipped");
+			widgetHighlight = type(loader, "steps.widget.WidgetHighlight");
+			highlightedWidgetId = field(widgetHighlight, "interfaceID");
 		}
 
 		Map<String, Object> read(Plugin plugin, Client client) throws ReflectiveOperationException
@@ -225,6 +232,7 @@ final class QuestHelperAdapter
 				identity.put("helper_stage", basicStage.getInt(helper));
 			}
 			List<String> additional = new ArrayList<>();
+			List<Map<String, Object>> nestedPath = new ArrayList<>();
 			List<Object> requirements = new ArrayList<>();
 			Object leaf = root;
 			int depth = 0;
@@ -236,9 +244,28 @@ final class QuestHelperAdapter
 				{
 					break; // e.g. PuzzleWrapperStep can actually render another step
 				}
-				addLines(additional, stepText.get(leaf), limitations);
+				List<String> text = new ArrayList<>();
+				addLines(text, stepText.get(leaf), limitations);
+				addLines(additional, text, limitations);
+				Map<String, Object> level = new LinkedHashMap<>();
+				level.put("type", leaf.getClass().getName());
+				level.put("text", text);
 				requirements.addAll(collection((conditionalStep ? conditionalRequirements : ownerRequirements).get(leaf)));
-				leaf = (conditionalStep ? conditionalChild : ownerChild).get(leaf);
+				Object child = (conditionalStep ? conditionalChild : ownerChild).get(leaf);
+				if (conditionalStep && child != null)
+				{
+					int slot = 0;
+					List<Integer> matches = new ArrayList<>();
+					for (Object candidate : ((Map<?, ?>) get(leaf, "getStepsMap")).values())
+					{
+						if (slot > 2048 || matches.size() >= 16) break;
+						if (candidate == child) matches.add(slot);
+						slot++;
+					}
+					if (!matches.isEmpty()) level.put("branch_slots", matches);
+				}
+				nestedPath.add(level);
+				leaf = child;
 			}
 			if (leaf == null || owner.isInstance(leaf) || (overlayOwner(leaf) != baseStep && overlayOwner(leaf) != detailed))
 			{
@@ -278,11 +305,77 @@ final class QuestHelperAdapter
 				step.put("target", target(leaf, limitations));
 			}
 			step.put("requirements", requirements(requirements, 32, limitations));
+			if (!nestedPath.isEmpty()) step.put("nested_path", nestedPath);
+			addDialogueAndWidgets(step, leaf, client, limitations);
 			result.put("step", step);
 			result.put("panels", panels(helper, sidebar, leaf, limitations));
 			result.put("status", "active");
 			result.put("limitations", new ArrayList<>(limitations));
 			return result;
+		}
+
+		private void addDialogueAndWidgets(Map<String, Object> result, Object leaf, Client client, Set<String> limits)
+		{
+			try
+			{
+				Object choiceGroup = get(leaf, "getChoices");
+				List<String> declared = new ArrayList<>();
+				if (choiceGroup != null)
+				{
+					for (Object choice : collection(get(choiceGroup, "getChoices")))
+					{
+						if (choice == null) continue;
+						Object literal = get(choice, "getChoice");
+						if (literal instanceof String) addLines(declared, Collections.singletonList(literal), limits);
+					}
+				}
+				if (!declared.isEmpty())
+				{
+					result.put("declared_dialogue_choices", declared);
+					// Exactly one allowlisted game dialogue component, never chat, text
+					// input or arbitrary contents of an unrelated widget.
+					Widget menu = client.getWidget(InterfaceID.Chatmenu.OPTIONS);
+					if (menu != null && !menu.isHidden() && menu.getDynamicChildren() != null)
+					{
+						List<String> visible = new ArrayList<>();
+						Widget[] children = menu.getDynamicChildren();
+						for (int i = 1; i < children.length; i++) // index 0 is the prompt/title
+						{
+							Widget option = children[i];
+							if (option != null && !option.isHidden() && option.getText() != null)
+								addLines(visible, Collections.singletonList(Text.removeTags(option.getText()).trim()), limits);
+						}
+						List<String> matches = new ArrayList<>();
+						for (String option : visible)
+						{
+							if (declared.stream().map(Text::removeTags).map(String::trim).anyMatch(option::equals))
+								matches.add(option);
+						}
+						if (!matches.isEmpty())
+						{
+							result.put("visible_dialogue_choices", visible);
+							result.put("matching_dialogue_choices", matches);
+						}
+					}
+				}
+				List<Map<String, Object>> widgets = new ArrayList<>();
+				for (Object highlight : collection(get(leaf, "getWidgetsToHighlight")))
+				{
+					if (!widgetHighlight.isInstance(highlight) || widgets.size() >= 16) continue;
+					int packed = highlightedWidgetId.getInt(highlight);
+					if (packed < 0) continue;
+					Widget widget = client.getWidget(packed);
+					Map<String, Object> target = new LinkedHashMap<>();
+					target.put("interface_id", packed);
+					target.put("visible", widget != null && !widget.isHidden());
+					widgets.add(target); // parent widget availability, not child check or widget text
+				}
+				if (!widgets.isEmpty()) result.put("widget_targets", widgets);
+			}
+			catch (ReflectiveOperationException | LinkageError | RuntimeException ex)
+			{
+				limits.add("dialogue_or_widget_context_unavailable");
+			}
 		}
 
 		private Class<?> overlayOwner(Object step) throws NoSuchMethodException
@@ -365,6 +458,10 @@ final class QuestHelperAdapter
 						addId(ids, id, limitations);
 					}
 					row.put("item_ids", ids);
+					row.put("must_be_equipped", get(req, "mustBeEquipped"));
+					row.put("must_be_unequipped", mustBeUnequipped.getBoolean(req));
+					row.put("charged", get(req, "isChargedItem"));
+					row.put("consumed", get(req, "isConsumedItem"));
 					int quantity = (Integer) get(req, "getQuantity");
 					if (quantity > 0)
 					{

@@ -59,7 +59,7 @@ public class QuestHelperCollectorTest
 		};
 		SessionContext sessions = new SessionContext();
 		QuestHelperAdapter adapter = new QuestHelperAdapter(client, List::of, p -> false);
-		QuestHelperCollector collector = new QuestHelperCollector(client, analytics, config, sessions, adapter);
+		QuestHelperCollector collector = new QuestHelperCollector(client, analytics, config, sessions, adapter, null);
 		collector.onGameTick(new GameTick());
 		assertTrue(all.isEmpty());
 		assertNull(sessions.peek());

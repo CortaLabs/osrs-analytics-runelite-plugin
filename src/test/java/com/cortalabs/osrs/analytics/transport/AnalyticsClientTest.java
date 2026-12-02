@@ -581,6 +581,7 @@ public class AnalyticsClientTest
 	{
 		configure(true);
 		LiveState state = new LiveState();
+		state.observedRsn = "SeaKing";
 		state.world = 604;
 		state.currentActivityBucket = "woodcutting";
 		state.runEnergy = 77;
@@ -605,6 +606,13 @@ public class AnalyticsClientTest
 		RecordedRequest second = server.takeRequest();
 		JsonObject secondBody = parse(second.getBody().readUtf8());
 		assertFalse(secondBody.has("live_state"));
+
+		clock[0] += 10_000;
+		client.setLiveStateSupplier(() -> state);
+		client.enqueue(EventCategory.LOOT, loot("Other"));
+		server.enqueue(new MockResponse().setResponseCode(200));
+		client.flushOnce();
+		assertFalse(parse(server.takeRequest().getBody().readUtf8()).has("live_state"));
 	}
 
 	private static CollectionLogEntry clog(String rsn, int itemId)

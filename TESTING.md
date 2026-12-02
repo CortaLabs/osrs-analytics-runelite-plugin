@@ -33,6 +33,18 @@ enable **Live Quest Helper** in Analytics, select a helper, and call
 and panel candidate to the on-screen helper. Switch or stop the helper;
 the old instruction should no longer appear once the next batch is accepted.
 
+## Dungeon Guide checks (Analytics 1.18)
+
+Deploy the compatible Catherby backend before loading this JAR. With **Live Quest Helper**
+and **Equipment & inventory** enabled, keep the same loadout across two quest samples:
+the quest read should report `loadout.status = quantity_sets_reconfirmed` without
+advancing the equipment snapshot timestamp. Change one item or stack, then verify
+the updated quantities and matching readout after the next batch. Hop worlds and
+check that new equipment is sampled; log out and check that the old quest instruction
+is only available in history. When a quest-specific literal option matches a visible
+game dialogue, compare `matching_dialogue_choices` with the menu. A match is not proof
+that conditional Quest Helper gating selected that option.
+
 ## 1. Start the backend
 
 The API listens on `:8000` and mounts the plugin routes under `/api/v1/plugin`.

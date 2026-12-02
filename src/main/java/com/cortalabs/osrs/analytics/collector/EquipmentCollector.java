@@ -9,12 +9,18 @@ import com.cortalabs.osrs.analytics.dto.EquipmentState;
 import com.cortalabs.osrs.analytics.dto.ItemEntry;
 import com.cortalabs.osrs.analytics.transport.AnalyticsClient;
 import com.cortalabs.osrs.analytics.transport.EventCategory;
+import com.google.common.hash.Hashing;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
+import java.util.StringJoiner;
+import java.util.function.IntToLongFunction;
+import java.util.function.LongSupplier;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import net.runelite.api.Client;
@@ -24,6 +30,7 @@ import net.runelite.api.InventoryID;
 import net.runelite.api.Item;
 import net.runelite.api.ItemContainer;
 import net.runelite.api.events.ItemContainerChanged;
+import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.game.ItemManager;
@@ -36,10 +43,10 @@ import net.runelite.client.game.ItemManager;
  * <p>A debounced snapshot identical to the last one sent for the same account is
  * suppressed via {@link AccountKeyedDeltaGuard} — a change burst that nets back to
  * the previous state (withdraw-then-redeposit, a transient the container settles
- * out of) carries no new information, and an equipment row is not read anywhere on
- * the server (it is absent from {@code resolve_progression_as_of}), so suppressing
- * it costs no freshness. This is the change-guard every sibling collector already
- * has; equipment was the one without it.
+ * out of) does not need another full equipment row for
+ * the progression report. Live reads retain the original snapshot timestamp.
+ * The quest lane can separately confirm the quantity sets without sending a
+ * priced loadout again.
  */
 @Singleton
 public class EquipmentCollector
@@ -51,19 +58,27 @@ public class EquipmentCollector
 	private final Client client;
 	private final AnalyticsClient analytics;
 	private final AnalyticsConfig config;
-	private final ItemManager itemManager;
+	private final IntToLongFunction unitValue;
+	private final LongSupplier clockMs;
 	private final AccountKeyedDeltaGuard delta = new AccountKeyedDeltaGuard();
 
-	private boolean dirty;
+	private boolean dirty = true;
+	private boolean forceSnapshot = true;
 	private long lastSendMs;
 
 	@Inject
 	public EquipmentCollector(Client client, AnalyticsClient analytics, AnalyticsConfig config, ItemManager itemManager)
 	{
+		this(client, analytics, config, id -> ItemValues.unitValue(itemManager, id), System::currentTimeMillis);
+	}
+
+	EquipmentCollector(Client client, AnalyticsClient analytics, AnalyticsConfig config, IntToLongFunction unitValue, LongSupplier clockMs)
+	{
 		this.client = client;
 		this.analytics = analytics;
 		this.config = config;
-		this.itemManager = itemManager;
+		this.unitValue = unitValue;
+		this.clockMs = clockMs;
 	}
 
 	@Subscribe
@@ -77,17 +92,30 @@ public class EquipmentCollector
 	}
 
 	@Subscribe
+	public void onGameStateChanged(GameStateChanged event)
+	{
+		GameState state = event.getGameState();
+		if (state == GameState.HOPPING || state == GameState.LOGIN_SCREEN || state == GameState.CONNECTION_LOST)
+		{
+			dirty = true;
+			forceSnapshot = true;
+		}
+	}
+
+	@Subscribe
 	public void onGameTick(GameTick tick)
 	{
-		if (!config.enabled() || !config.trackEquipment() || !dirty)
+		if (!config.enabled() || !config.trackEquipment())
+		{
+			dirty = true;
+			forceSnapshot = true;
+			return;
+		}
+		if (!dirty || client.getGameState() != GameState.LOGGED_IN || !containersAvailable())
 		{
 			return;
 		}
-		if (client.getGameState() != GameState.LOGGED_IN)
-		{
-			return;
-		}
-		long nowMs = System.currentTimeMillis();
+		long nowMs = clockMs.getAsLong();
 		if (nowMs - lastSendMs < DEBOUNCE_MS)
 		{
 			return;
@@ -113,11 +141,13 @@ public class EquipmentCollector
 		// When the account hash is unknown, never suppress: emitting an occasional
 		// duplicate is cheap, but suppressing under an ambiguous identity risks
 		// dropping a real snapshot for a different account. Mirrors NameChangeCollector.
-		if (accountHash != AccountKeyedDeltaGuard.NO_ACCOUNT
-			&& !delta.changed(accountHash, SNAPSHOT_KEY, signature(equipment, equipmentQuantities, inventory)))
+		boolean changed = accountHash == AccountKeyedDeltaGuard.NO_ACCOUNT ||
+			delta.changed(accountHash, SNAPSHOT_KEY, signature(equipment, equipmentQuantities, inventory));
+		if (!forceSnapshot && !changed)
 		{
-			return; // identical to the last snapshot already sent for this account
+			return;
 		}
+		forceSnapshot = false;
 
 		EquipmentState payload = new EquipmentState();
 		Payloads.base(payload, client, rsn);
@@ -165,13 +195,53 @@ public class EquipmentCollector
 		return sb.toString();
 	}
 
+	private boolean containersAvailable()
+	{
+		return client.getItemContainer(InventoryID.EQUIPMENT) != null
+			&& client.getItemContainer(InventoryID.INVENTORY) != null;
+	}
+
+	/** Client-thread re-observation only; reads no prices or bank contents. */
+	String confirmLoadout()
+	{
+		if (!config.enabled() || !config.trackEquipment() || !containersAvailable())
+		{
+			return null;
+		}
+		Map<String, Integer> equipment = new LinkedHashMap<>();
+		Map<String, Integer> quantities = new LinkedHashMap<>();
+		readEquipment(equipment, quantities);
+		return quantityDigest(equipment, quantities, readInventory());
+	}
+
+	static String quantityDigest(Map<String, Integer> worn, Map<String, Integer> quantities, List<ItemEntry> carried)
+	{
+		Map<Integer, Long> equipment = new TreeMap<>();
+		worn.forEach((slot, id) -> equipment.merge(id, quantities.getOrDefault(slot, 1).longValue(), Long::sum));
+		Map<Integer, Long> inventory = new TreeMap<>();
+		for (ItemEntry item : carried)
+		{
+			inventory.merge(item.itemId, (long) item.quantity, Long::sum);
+		}
+		String canonical = section("equipment", equipment) + section("inventory", inventory);
+		return Hashing.sha256().hashString(canonical, StandardCharsets.US_ASCII).toString();
+	}
+
+	private static String section(String name, Map<Integer, Long> items)
+	{
+		StringJoiner out = new StringJoiner(";", name + ":", "|");
+		out.setEmptyValue(name + ":|");
+		items.forEach((id, quantity) -> out.add(id + "=" + quantity));
+		return out.toString();
+	}
+
 	private Map<String, Long> priceEquipment(Map<String, Integer> equipment, Map<String, Integer> quantities)
 	{
 		Map<String, Long> values = new LinkedHashMap<>();
 		for (Map.Entry<String, Integer> entry : equipment.entrySet())
 		{
 			int quantity = quantities.getOrDefault(entry.getKey(), 1);
-			values.put(entry.getKey(), ItemValues.unitValue(itemManager, entry.getValue()) * quantity);
+			values.put(entry.getKey(), unitValue.applyAsLong(entry.getValue()) * quantity);
 		}
 		return values;
 	}
@@ -182,7 +252,7 @@ public class EquipmentCollector
 		for (ItemEntry item : inventory)
 		{
 			priced.add(new ItemEntry(item.itemId, item.quantity,
-				ItemValues.unitValue(itemManager, item.itemId) * item.quantity));
+				unitValue.applyAsLong(item.itemId) * item.quantity));
 		}
 		return priced;
 	}
