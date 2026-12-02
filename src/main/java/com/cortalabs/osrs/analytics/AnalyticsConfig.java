@@ -148,6 +148,14 @@ public interface AnalyticsConfig extends Config
 		return false;
 	}
 
+	@ConfigItem(keyName = "trackQuestHelper", name = "Live Quest Helper",
+		description = "Sends the selected helper, current instruction, quest progress and step context from the optional Quest Helper plugin.",
+		section = categoriesSection, position = 18)
+	default boolean trackQuestHelper()
+	{
+		return false;
+	}
+
 	@ConfigItem(keyName = "trackDiaries", name = "Achievement diaries", description = "Sends your achievement-diary tier completion for all twelve regions.", section = categoriesSection, position = 3)
 	default boolean trackDiaries()
 	{

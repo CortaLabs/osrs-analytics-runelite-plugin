@@ -11,6 +11,28 @@ Two repos are involved:
 
 ---
 
+## Optional Quest Helper compatibility test (Analytics 1.17+)
+
+The plugin has no Quest Helper dependency. To test the compatibility boundary
+against a real Hub artifact, set `CATHERBY_QH_TEST_JAR` to the absolute path of
+the installed `quest-helper_*.jar` and run:
+
+```bash
+./gradlew test --tests '*QuestHelper*Test'
+```
+
+Without that environment variable the real-JAR case is skipped; the
+standalone collector and missing-plugin cases still run. The real-JAR case
+was verified with Quest Helper 4.18.1 and RuneLite 1.13.9. It sets
+already-resolved branches on upstream helper objects without running the
+game or evaluating quest conditions.
+
+To verify in-game, deploy the backend first. With Analytics 1.17 loaded,
+enable **Live Quest Helper** in Analytics, select a helper, and call
+`get_quest_context(account_name)` on Catherby MCP. Compare its instruction
+and panel candidate to the on-screen helper. Switch or stop the helper;
+the old instruction should no longer appear once the next batch is accepted.
+
 ## 1. Start the backend
 
 The API listens on `:8000` and mounts the plugin routes under `/api/v1/plugin`.
