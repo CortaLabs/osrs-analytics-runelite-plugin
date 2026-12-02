@@ -149,6 +149,7 @@ final class QuestHelperAdapter
 		private final Field conditionalChild, ownerChild, conditionalRequirements, ownerRequirements, stepText;
 		private final Field npcId, npcAlternates, objectId, objectAlternates, basicStage, requirementNote;
 		private final Field mustBeUnequipped, highlightedWidgetId;
+		private final PuzzleRenderer puzzleRenderer;
 		private final Map<Class<?>, Map<String, Method>> getters = new HashMap<>();
 		private Object panelHelper, panelSidebar, panelLeaf;
 		private List<PanelMatch> panelMatches = Collections.emptyList();
@@ -190,6 +191,7 @@ final class QuestHelperAdapter
 			mustBeUnequipped = field(item, "mustBeUnequipped");
 			widgetHighlight = type(loader, "steps.widget.WidgetHighlight");
 			highlightedWidgetId = field(widgetHighlight, "interfaceID");
+			puzzleRenderer = PuzzleRenderer.bind(loader, pluginType);
 		}
 
 		Map<String, Object> read(Plugin plugin, Client client) throws ReflectiveOperationException
@@ -238,6 +240,18 @@ final class QuestHelperAdapter
 			int depth = 0;
 			while (leaf != null && owner.isInstance(leaf) && depth++ < 24)
 			{
+				if (puzzleRenderer != null && leaf.getClass() == puzzleRenderer.type)
+				{
+					Object child = puzzleRenderer.child(leaf, conditionalChild.get(leaf));
+					Map<String, Object> level = new LinkedHashMap<>();
+					level.put("type", leaf.getClass().getName());
+					// This renderer forwards incoming text/requirements unchanged.
+					level.put("text", Collections.emptyList());
+					addBranchSlots(level, leaf, child);
+					nestedPath.add(level);
+					leaf = child;
+					continue;
+				}
 				boolean conditionalStep = conditional.isInstance(leaf);
 				Class<?> baseOwner = conditionalStep ? conditional : detailedOwner;
 				if (!baseOwner.isInstance(leaf) || overlayOwner(leaf) != baseOwner)
@@ -252,18 +266,7 @@ final class QuestHelperAdapter
 				level.put("text", text);
 				requirements.addAll(collection((conditionalStep ? conditionalRequirements : ownerRequirements).get(leaf)));
 				Object child = (conditionalStep ? conditionalChild : ownerChild).get(leaf);
-				if (conditionalStep && child != null)
-				{
-					int slot = 0;
-					List<Integer> matches = new ArrayList<>();
-					for (Object candidate : ((Map<?, ?>) get(leaf, "getStepsMap")).values())
-					{
-						if (slot > 2048 || matches.size() >= 16) break;
-						if (candidate == child) matches.add(slot);
-						slot++;
-					}
-					if (!matches.isEmpty()) level.put("branch_slots", matches);
-				}
+				if (conditionalStep) addBranchSlots(level, leaf, child);
 				nestedPath.add(level);
 				leaf = child;
 			}
@@ -312,6 +315,20 @@ final class QuestHelperAdapter
 			result.put("status", "active");
 			result.put("limitations", new ArrayList<>(limitations));
 			return result;
+		}
+
+		private void addBranchSlots(Map<String, Object> level, Object parent, Object child) throws ReflectiveOperationException
+		{
+			if (child == null) return;
+			int slot = 0;
+			List<Integer> matches = new ArrayList<>();
+			for (Object candidate : ((Map<?, ?>) get(parent, "getStepsMap")).values())
+			{
+				if (slot > 2048 || matches.size() >= 16) break;
+				if (candidate == child) matches.add(slot);
+				slot++;
+			}
+			if (!matches.isEmpty()) level.put("branch_slots", matches);
 		}
 
 		private void addDialogueAndWidgets(Map<String, Object> result, Object leaf, Client client, Set<String> limits)
@@ -555,6 +572,45 @@ final class QuestHelperAdapter
 				methods.put(name, method);
 			}
 			return method.invoke(obj);
+		}
+	}
+
+	/** The exact upstream PuzzleWrapperStep renderer; other custom renderers stay unsupported. */
+	private static final class PuzzleRenderer
+	{
+		private final Class<?> type;
+		private final Field config, withoutSolution;
+		private final Method solvePuzzles;
+
+		private PuzzleRenderer(Class<?> type, Field config, Field withoutSolution, Method solvePuzzles)
+		{
+			this.type = type;
+			this.config = config;
+			this.withoutSolution = withoutSolution;
+			this.solvePuzzles = solvePuzzles;
+		}
+
+		static PuzzleRenderer bind(ClassLoader loader, Class<?> pluginType)
+		{
+			try
+			{
+				Class<?> wrapper = type(loader, "steps.PuzzleWrapperStep");
+				wrapper.getDeclaredMethod("makeOverlayHint", PanelComponent.class, pluginType, List.class, List.class);
+				Field config = field(wrapper, "questHelperConfig");
+				return new PuzzleRenderer(wrapper, config, field(wrapper, "noSolvingStep"), config.getType().getMethod("solvePuzzles"));
+			}
+			catch (ReflectiveOperationException | RuntimeException | LinkageError unsupported)
+			{
+				return null; // this optional renderer must not disable the rest of the adapter
+			}
+		}
+
+		Object child(Object wrapper, Object selected) throws ReflectiveOperationException
+		{
+			if (selected == null) return withoutSolution.get(wrapper);
+			Object settings = config.get(wrapper);
+			if (settings == null) return null;
+			return Boolean.TRUE.equals(solvePuzzles.invoke(settings)) ? selected : withoutSolution.get(wrapper);
 		}
 	}
 

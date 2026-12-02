@@ -5,6 +5,7 @@
 package com.cortalabs.osrs.analytics.collector;
 
 import java.io.File;
+import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.net.URL;
@@ -110,6 +111,32 @@ public class QuestHelperCompatibilityTest
 			assertEquals(2, ((List<?>) part(nested, "step").get("nested_path")).size());
 			assertTrue(((List<?>) part(nested, "step").get("instruction")).contains("Go to the bottom floor of the library."));
 			assertEquals("object", part(part(nested, "step"), "target").get("kind"));
+
+			Class<?> configType = loader.loadClass("com.questhelper.QuestHelperConfig");
+			boolean[] solvePuzzles = {false};
+			Object config = Proxy.newProxyInstance(loader, new Class<?>[]{configType}, (proxy, method, args) ->
+				method.getName().equals("solvePuzzles") ? solvePuzzles[0] : null);
+			sote.getClass().getMethod("setConfig", configType).invoke(sote, config);
+			Class<?> helperType = loader.loadClass("com.questhelper.questhelpers.QuestHelper");
+			Class<?> stepType = loader.loadClass("com.questhelper.steps.QuestStep");
+			Class<?> requirementType = loader.loadClass("com.questhelper.requirements.Requirement");
+			Object requirements = Array.newInstance(requirementType, 0);
+			Class<?> puzzleWrapperType = loader.loadClass("com.questhelper.steps.PuzzleWrapperStep");
+			Object solution = field(sote.getClass(), "talkToLathas").get(sote);
+			Object puzzleWrapper = puzzleWrapperType.getConstructor(helperType, stepType, String.class, requirements.getClass())
+				.newInstance(sote, solution, "Puzzle hints are disabled.", requirements);
+			activate(sote, puzzleWrapper, 100);
+			resolve(puzzleWrapper, solution); // stale selected child is not rendered while hints are off
+			Map<?, ?> withoutHint = part(adapter.observe(), "step");
+			assertNotNull("supported puzzle wrapper", withoutHint);
+			assertEquals(List.of("Puzzle hints are disabled."), withoutHint.get("instruction"));
+			assertEquals("com.questhelper.steps.PuzzleWrapperStep",
+				((Map<?, ?>) ((List<?>) withoutHint.get("nested_path")).get(0)).get("type"));
+			solvePuzzles[0] = true;
+			assertEquals(upstairsNow.get("status"), adapter.observe().get("status"));
+			assertEquals(part(upstairsNow, "step").get("instruction"), part(adapter.observe(), "step").get("instruction"));
+			resolve(puzzleWrapper, null);
+			assertEquals(withoutHint.get("instruction"), part(adapter.observe(), "step").get("instruction"));
 
 			progression[0] = 186;
 			Object finale = stages.get(186);

@@ -45,6 +45,12 @@ is only available in history. When a quest-specific literal option matches a vis
 game dialogue, compare `matching_dialogue_choices` with the menu. A match is not proof
 that conditional Quest Helper gating selected that option.
 
+Analytics 1.18.1 also recognizes the exact upstream `PuzzleWrapperStep` renderer.
+On a quest already at that wrapper, compare MCP with Quest Helper's hint on and
+off. The installed-JAR fixture exercises hints off (including a stale solver
+child), hints on with a resolved child, and hints on before a child resolves.
+Unknown custom renderers still return unresolved; no puzzle is solved by Analytics.
+
 ## 1. Start the backend
 
 The API listens on `:8000` and mounts the plugin routes under `/api/v1/plugin`.
