@@ -156,6 +156,14 @@ public interface AnalyticsConfig extends Config
 		return false;
 	}
 
+	@ConfigItem(keyName = "trackCombatRecorder", name = "Combat recorder (experimental)",
+		description = "Records local-player and target NPC combat observations for private post-fight review.",
+		section = categoriesSection, position = 19)
+	default boolean trackCombatRecorder()
+	{
+		return false;
+	}
+
 	@ConfigItem(keyName = "trackDiaries", name = "Achievement diaries", description = "Sends your achievement-diary tier completion for all twelve regions.", section = categoriesSection, position = 3)
 	default boolean trackDiaries()
 	{

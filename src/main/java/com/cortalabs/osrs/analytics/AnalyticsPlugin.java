@@ -17,6 +17,7 @@ import com.cortalabs.osrs.analytics.collector.NativeStorageCollector;
 import com.cortalabs.osrs.analytics.collector.FarmingObservationCollector;
 import com.cortalabs.osrs.analytics.collector.GeOfferBookCollector;
 import com.cortalabs.osrs.analytics.collector.QuestHelperCollector;
+import com.cortalabs.osrs.analytics.collector.CombatRecorder;
 import com.cortalabs.osrs.analytics.collector.GeTradeCollector;
 import com.cortalabs.osrs.analytics.collector.LivePositionCollector;
 import com.cortalabs.osrs.analytics.collector.LiveStateCollector;
@@ -176,6 +177,9 @@ public class AnalyticsPlugin extends Plugin
 	private QuestHelperCollector questHelperCollector;
 
 	@Inject
+	private CombatRecorder combatRecorder;
+
+	@Inject
 	private DwmsStorageCollector dwmsStorageCollector;
 
 	@Inject
@@ -223,6 +227,7 @@ public class AnalyticsPlugin extends Plugin
 			farmingObservationCollector,
 			geOfferBookCollector,
 			questHelperCollector,
+			combatRecorder,
 			dwmsStorageCollector,
 			nativeStorageCollector,
 			collectionLogCollector,
@@ -288,6 +293,7 @@ public class AnalyticsPlugin extends Plugin
 			collectors = null;
 		}
 		clientThread.invokeLater(questHelperCollector::reset);
+		clientThread.invokeLater(combatRecorder::clear);
 		analyticsClient.stop();
 		log.debug("Catherby Analytics stopped");
 	}
@@ -298,6 +304,10 @@ public class AnalyticsPlugin extends Plugin
 		if (!AnalyticsConfig.GROUP.equals(event.getGroup()))
 		{
 			return;
+		}
+		if ("apiBaseUrl".equals(event.getKey()) || "apiKey".equals(event.getKey()))
+		{
+			clientThread.invokeLater(combatRecorder::clear);
 		}
 		reconfigure();
 		int interval = config.flushIntervalSeconds();
@@ -374,6 +384,12 @@ public class AnalyticsPlugin extends Plugin
 		// table is the record of truth; without this sync every telemetry
 		// lane is silently dropped server-side no matter what the plugin
 		// sends. The map mirrors the backend's PLUGIN_CONFIG_LANE_MAP.
+		boolean combatEnabled = config.enabled() && config.trackCombatRecorder();
+		analyticsClient.setCombatRecordingEnabled(combatEnabled);
+		if (!combatEnabled)
+		{
+			clientThread.invokeLater(combatRecorder::clear);
+		}
 		analyticsClient.syncConsent(consentLanes(config));
 	}
 
@@ -391,6 +407,7 @@ public class AnalyticsPlugin extends Plugin
 		lanes.put("xp_snapshots", on && config.trackXp());
 		lanes.put("quests", on && config.trackQuests());
 		lanes.put("quest_helper_observations", on && config.trackQuestHelper());
+		lanes.put("combat_attempts", on && config.trackCombatRecorder());
 		lanes.put("diaries", on && config.trackDiaries());
 		lanes.put("combat_achievements", on && config.trackCombatAchievements());
 		lanes.put("equipment", on && config.trackEquipment());

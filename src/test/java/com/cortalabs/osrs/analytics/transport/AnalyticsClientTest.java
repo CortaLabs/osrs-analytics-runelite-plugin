@@ -5,6 +5,7 @@
 package com.cortalabs.osrs.analytics.transport;
 
 import com.cortalabs.osrs.analytics.dto.CollectionLogEntry;
+import com.cortalabs.osrs.analytics.dto.CombatAttempt;
 import com.cortalabs.osrs.analytics.dto.LivePosition;
 import com.cortalabs.osrs.analytics.dto.LiveState;
 import com.cortalabs.osrs.analytics.dto.LootDrop;
@@ -109,6 +110,42 @@ public class AnalyticsClientTest
 			"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"));
 		assertEquals(AnalyticsClient.State.OK, client.getState());
 		assertEquals(0, client.queueSize());
+	}
+
+	private CombatAttempt combat()
+	{
+		CombatAttempt row = new CombatAttempt();
+		row.rsn = "Zezima";
+		row.world = 330;
+		row.timestamp = "2026-07-16T18:41:02Z";
+		row.pluginVersion = "1.19.0";
+		row.sessionId = "test-session";
+		row.recording.npcId = 123;
+		row.recording.startBasis = "mutual_interaction";
+		row.recording.endReason = "engagement_lost";
+		row.recording.observations.add(new CombatAttempt.Frame(0, 60, 0, 3200, 3201, 0));
+		return row;
+	}
+
+	@Test
+	public void combatUploadsOneWindowAloneAndOptOutClearsBacklog() throws Exception
+	{
+		server.enqueue(new MockResponse().setResponseCode(200));
+		configure(true);
+		client.enqueue(EventCategory.COMBAT_ATTEMPT, combat());
+		assertEquals(0, client.queueSize());
+		client.setCombatRecordingEnabled(true);
+		for (int i = 0; i < 7; i++) client.enqueue(EventCategory.COMBAT_ATTEMPT, combat());
+		assertEquals(4, client.queueSize());
+		client.enqueue(EventCategory.XP, xp("Zezima"));
+		client.flushOnce();
+		JsonObject body = parse(server.takeRequest(2, TimeUnit.SECONDS).getBody().readUtf8());
+		assertEquals(1, body.getAsJsonArray("combat_attempts").size());
+		assertFalse(body.has("xp_snapshots"));
+		assertFalse(body.has("live_state"));
+		assertFalse(body.has("position"));
+		client.setCombatRecordingEnabled(false);
+		assertEquals(1, client.queueSize());
 	}
 
 	@Test

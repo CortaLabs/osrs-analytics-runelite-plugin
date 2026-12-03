@@ -46,5 +46,6 @@ public enum EventCategory
 	FARMING_OBSERVATION,
 	// Hill 7 Grand Exchange offer book (1.16.0), appended to preserve every ordinal.
 	GE_OFFERS,
-	QUEST_HELPER_OBSERVATION
+	QUEST_HELPER_OBSERVATION,
+	COMBAT_ATTEMPT
 }
