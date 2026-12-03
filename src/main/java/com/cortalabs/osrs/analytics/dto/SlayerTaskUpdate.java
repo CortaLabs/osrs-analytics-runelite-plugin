@@ -61,6 +61,9 @@ public class SlayerTaskUpdate extends PluginPayload
 		@SerializedName("assigned")
 		ASSIGNED,
 		@SerializedName("completed")
-		COMPLETED
+		COMPLETED,
+		/** Once-per-login re-observation of an already-active task (1.13.0); amount = remaining. */
+		@SerializedName("confirmed")
+		CONFIRMED
 	}
 }

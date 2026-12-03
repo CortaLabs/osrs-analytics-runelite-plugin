@@ -23,6 +23,13 @@ public class BatchPayload extends PluginPayload
 	 */
 	public LivePosition position;
 
+	/**
+	 * Best-effort live player heartbeat (vitals, world metadata, rolling activity,
+	 * and non-destructive session tick counters). Null when unavailable or disabled.
+	 */
+	@SerializedName("live_state")
+	public LiveState liveState;
+
 	public List<SessionEvent> sessions;
 
 	@SerializedName("xp_snapshots")
@@ -71,4 +78,13 @@ public class BatchPayload extends PluginPayload
 
 	@SerializedName("farming_state")
 	public List<FarmingState> farmingState;
+
+	@SerializedName("storage_reports")
+	public List<StorageReport> storageReports;
+
+	@SerializedName("farming_observations")
+	public List<FarmingObservation> farmingObservations;
+
+	@SerializedName("ge_offers")
+	public List<GeOffers> geOffers;
 }

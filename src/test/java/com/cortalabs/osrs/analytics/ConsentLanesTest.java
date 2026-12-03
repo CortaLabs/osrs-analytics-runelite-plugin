@@ -46,7 +46,7 @@ public class ConsentLanesTest
 	public void masterSwitchOffSyncsDenyAll()
 	{
 		Map<String, Boolean> lanes = AnalyticsPlugin.consentLanes(config(false, true, true));
-		assertEquals(20, lanes.size());
+		assertEquals(23, lanes.size());
 		assertFalse("master OFF denies every lane", lanes.containsValue(true));
 	}
 

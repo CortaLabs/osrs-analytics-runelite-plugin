@@ -31,6 +31,12 @@ public class SessionContext
 		return sessionId;
 	}
 
+	/** Current session id if already active, else {@code null} (never mints a new id). */
+	public synchronized String peek()
+	{
+		return sessionId;
+	}
+
 	/** Session boundary: the next {@link #current()} starts a new session. */
 	public synchronized void end()
 	{

@@ -8,11 +8,15 @@ import com.cortalabs.osrs.analytics.AnalyticsConfig;
 import com.cortalabs.osrs.analytics.dto.ActivityBreakdown;
 import com.cortalabs.osrs.analytics.transport.AnalyticsClient;
 import com.cortalabs.osrs.analytics.transport.EventCategory;
+import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -55,6 +59,9 @@ public class ActivityClassificationCollector
 	static final int MAX_BUCKETS = 128;
 	/** One game tick is 0.6 seconds. */
 	static final double TICK_SECONDS = 0.6;
+	static final long FIVE_MINUTES_MS = 300_000L;
+	static final long FIFTEEN_MINUTES_MS = 900_000L;
+	static final int MAX_ROLLING_SAMPLES = 1_800;
 
 	private final Client client;
 	private final AnalyticsClient analytics;
@@ -68,6 +75,40 @@ public class ActivityClassificationCollector
 		this.analytics = analytics;
 		this.config = config;
 		this.accumulator = new ActivityAccumulator(new AnimationActivityMap(), sessions::current);
+	}
+
+	/**
+	 * Read-only, non-destructive rolling snapshot of the last non-idle activity and
+	 * trailing 5m / 15m non-idle bucket tick counts. Never alters session-end totals.
+	 */
+	public RollingSnapshot rollingSnapshot()
+	{
+		if (!config.enabled() || !config.trackActivityClassification())
+		{
+			return null;
+		}
+		return accumulator.rollingSnapshot();
+	}
+
+	/** Immutable snapshot of mid-session rolling activity state. */
+	public static final class RollingSnapshot
+	{
+		public final String currentActivityBucket;
+		public final String currentActivityAt;
+		public final Map<String, Integer> recentActivity5m;
+		public final Map<String, Integer> recentActivity15m;
+
+		RollingSnapshot(
+			String currentActivityBucket,
+			String currentActivityAt,
+			Map<String, Integer> recentActivity5m,
+			Map<String, Integer> recentActivity15m)
+		{
+			this.currentActivityBucket = currentActivityBucket;
+			this.currentActivityAt = currentActivityAt;
+			this.recentActivity5m = recentActivity5m;
+			this.recentActivity15m = recentActivity15m;
+		}
 	}
 
 	@Subscribe
@@ -168,27 +209,49 @@ public class ActivityClassificationCollector
 	 */
 	static final class ActivityAccumulator
 	{
+		private static final class TickSample
+		{
+			final long observedAtMs;
+			final String bucket;
+
+			TickSample(long observedAtMs, String bucket)
+			{
+				this.observedAtMs = observedAtMs;
+				this.bucket = bucket;
+			}
+		}
+
 		private final AnimationActivityMap map;
 		private final Supplier<String> sessionIds;
+		private final LongSupplier clockMs;
 		private final Map<String, Long> bucketTicks = new LinkedHashMap<>();
+		private final Deque<TickSample> rollingWindow = new ArrayDeque<>();
 		private long account = AccountKeyedDeltaGuard.NO_ACCOUNT;
 		private String sessionId;
 		private String rsn;
 		private boolean active;
+		private String lastNonIdleBucket;
+		private long lastNonIdleAtMs;
 
 		ActivityAccumulator(AnimationActivityMap map)
 		{
-			this(map, () -> UUID.randomUUID().toString());
+			this(map, () -> UUID.randomUUID().toString(), System::currentTimeMillis);
 		}
 
 		ActivityAccumulator(AnimationActivityMap map, Supplier<String> sessionIds)
 		{
+			this(map, sessionIds, System::currentTimeMillis);
+		}
+
+		ActivityAccumulator(AnimationActivityMap map, Supplier<String> sessionIds, LongSupplier clockMs)
+		{
 			this.map = map;
 			this.sessionIds = sessionIds;
+			this.clockMs = clockMs;
 		}
 
 		/** Bind the current account; a change clears the accumulator first (I4). */
-		void bindAccount(long accountHash)
+		synchronized void bindAccount(long accountHash)
 		{
 			if (accountHash != account)
 			{
@@ -198,7 +261,7 @@ public class ActivityClassificationCollector
 		}
 
 		/** Classify one witnessed game tick's animation and fold it into its bucket. */
-		void recordTick(int animationId, String rsn)
+		synchronized void recordTick(int animationId, String rsn)
 		{
 			if (!active)
 			{
@@ -206,36 +269,93 @@ public class ActivityClassificationCollector
 				sessionId = sessionIds.get();
 			}
 			this.rsn = rsn;
-			bucketTicks.merge(map.classify(animationId), 1L, Long::sum);
+			String bucket = map.classify(animationId);
+			bucketTicks.merge(bucket, 1L, Long::sum);
+			if (!AnimationActivityMap.IDLE.equals(bucket))
+			{
+				long now = clockMs.getAsLong();
+				lastNonIdleBucket = bucket;
+				lastNonIdleAtMs = now;
+				rollingWindow.addLast(new TickSample(now, bucket));
+				pruneRollingLocked(now);
+			}
 		}
 
-		boolean hasData()
+		synchronized RollingSnapshot rollingSnapshot()
+		{
+			if (!active && lastNonIdleBucket == null && rollingWindow.isEmpty())
+			{
+				return null;
+			}
+			long now = clockMs.getAsLong();
+			pruneRollingLocked(now);
+			long cutoff5m = now - FIVE_MINUTES_MS;
+			long cutoff15m = now - FIFTEEN_MINUTES_MS;
+			Map<String, Integer> map5m = new LinkedHashMap<>();
+			Map<String, Integer> map15m = new LinkedHashMap<>();
+			for (TickSample sample : rollingWindow)
+			{
+				if (sample.observedAtMs >= cutoff15m)
+				{
+					map15m.merge(sample.bucket, 1, Integer::sum);
+					if (sample.observedAtMs >= cutoff5m)
+					{
+						map5m.merge(sample.bucket, 1, Integer::sum);
+					}
+				}
+			}
+			if (lastNonIdleBucket == null && map5m.isEmpty() && map15m.isEmpty())
+			{
+				return null;
+			}
+			String lastAt = lastNonIdleBucket != null ? Instant.ofEpochMilli(lastNonIdleAtMs).toString() : null;
+			return new RollingSnapshot(
+				lastNonIdleBucket,
+				lastAt,
+				map5m.isEmpty() ? null : map5m,
+				map15m.isEmpty() ? null : map15m);
+		}
+
+		private void pruneRollingLocked(long now)
+		{
+			long cutoff15m = now - FIFTEEN_MINUTES_MS;
+			while (!rollingWindow.isEmpty()
+				&& (rollingWindow.size() > MAX_ROLLING_SAMPLES || rollingWindow.peekFirst().observedAtMs < cutoff15m))
+			{
+				rollingWindow.pollFirst();
+			}
+		}
+
+		synchronized boolean hasData()
 		{
 			return active && !bucketTicks.isEmpty();
 		}
 
-		String sessionId()
+		synchronized String sessionId()
 		{
 			return sessionId;
 		}
 
-		String rsn()
+		synchronized String rsn()
 		{
 			return rsn;
 		}
 
-		List<ActivityBreakdown.ActivityBucket> buckets()
+		synchronized List<ActivityBreakdown.ActivityBucket> buckets()
 		{
 			return toCappedBuckets(bucketTicks);
 		}
 
 		/** Drop the session's accumulated state. Leaves the bound account intact. */
-		void clear()
+		synchronized void clear()
 		{
 			bucketTicks.clear();
+			rollingWindow.clear();
 			sessionId = null;
 			rsn = null;
 			active = false;
+			lastNonIdleBucket = null;
+			lastNonIdleAtMs = 0L;
 		}
 	}
 }

@@ -91,7 +91,7 @@ public class GeTradeCollector
 		GeTrade payload = new GeTrade();
 		Payloads.base(payload, client, rsn);
 		payload.itemId = offer.getItemId();
-		payload.state = state == GrandExchangeOfferState.BOUGHT
+		payload.state = state == GrandExchangeOfferState.BOUGHT || state == GrandExchangeOfferState.CANCELLED_BUY
 			? GeTrade.GeTradeState.BOUGHT
 			: GeTrade.GeTradeState.SOLD;
 		payload.quantity = quantity;
@@ -139,8 +139,12 @@ public class GeTradeCollector
 			{
 				return false; // defensive: unknown slot
 			}
+			// Terminal = completed OR cancelled: a cancelled offer's filled part is a
+			// real trade (Hill 7); the zero-fill case is dropped by the collector.
 			boolean completed = state == GrandExchangeOfferState.BOUGHT
-				|| state == GrandExchangeOfferState.SOLD;
+				|| state == GrandExchangeOfferState.SOLD
+				|| state == GrandExchangeOfferState.CANCELLED_BUY
+				|| state == GrandExchangeOfferState.CANCELLED_SELL;
 			if (!completed)
 			{
 				// In-progress, empty or cancelled: the current offer is not (or no longer) a

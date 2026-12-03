@@ -232,6 +232,12 @@ public interface AnalyticsConfig extends Config
 		return false;
 	}
 
+	@ConfigItem(keyName = "trackStorage", name = "Extended storage", description = "Sends storage beyond your bank, so Catherby can find your items: rune pouch, looting bag, seed vault, kits, sailing cargo and death storage when the game shows them; plus everything Dude, Where's My Stuff tracks (POH, STASH, coffers…) if that plugin is installed. Bank, worn and inventory use their own toggles.", section = categoriesSection, position = 17)
+	default boolean trackStorage()
+	{
+		return false;
+	}
+
 	// --- Private data (OFF by default) ---
 
 	@ConfigItem(

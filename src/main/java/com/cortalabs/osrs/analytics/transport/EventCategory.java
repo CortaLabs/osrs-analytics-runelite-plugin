@@ -39,5 +39,11 @@ public enum EventCategory
 	// Transport-only top-level position claim. Appended to preserve every existing
 	// status-counter ordinal; accepted position beats are deliberately not counted
 	// as gameplay events by AnalyticsClient.
-	POSITION
+	POSITION,
+	// Hill 6 extended storage (1.14.0), appended to preserve every ordinal.
+	STORAGE_REPORT,
+	// Hill 5 raw farming transmit varbits (1.15.0), appended to preserve every ordinal.
+	FARMING_OBSERVATION,
+	// Hill 7 Grand Exchange offer book (1.16.0), appended to preserve every ordinal.
+	GE_OFFERS
 }

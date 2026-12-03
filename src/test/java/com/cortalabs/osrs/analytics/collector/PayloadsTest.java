@@ -13,6 +13,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -78,6 +79,17 @@ public class PayloadsTest
 		// visibly rather than 422-ing every row) without being a real release number.
 		assertTrue("sentinel must satisfy the \\d+\\.\\d+\\.\\d+ contract",
 			Payloads.VERSION_UNAVAILABLE.matches("\\d+\\.\\d+\\.\\d+"));
+	}
+
+	@Test
+	public void isValidWorldSupportsFullOsrsRangeUpTo999() {
+		assertFalse(Payloads.isValidWorld(299));
+		assertTrue(Payloads.isValidWorld(300));
+		assertTrue(Payloads.isValidWorld(334));
+		assertTrue(Payloads.isValidWorld(604));
+		assertTrue(Payloads.isValidWorld(674));
+		assertTrue(Payloads.isValidWorld(999));
+		assertFalse(Payloads.isValidWorld(1000));
 	}
 
 	private static String readVersionResource() throws Exception

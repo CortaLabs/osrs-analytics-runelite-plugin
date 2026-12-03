@@ -6,6 +6,7 @@ package com.cortalabs.osrs.analytics.transport;
 
 import com.cortalabs.osrs.analytics.dto.CollectionLogEntry;
 import com.cortalabs.osrs.analytics.dto.LivePosition;
+import com.cortalabs.osrs.analytics.dto.LiveState;
 import com.cortalabs.osrs.analytics.dto.LootDrop;
 import com.cortalabs.osrs.analytics.dto.SessionEvent;
 import com.cortalabs.osrs.analytics.dto.XpSnapshot;
@@ -573,6 +574,37 @@ public class AnalyticsClientTest
 			assertTrue(body.has("collection_log"));
 			assertTrue("batch bounded to maxBatchEvents", body.getAsJsonArray("collection_log").size() <= 256);
 		}
+	}
+
+	@Test
+	public void flushAttachesLiveStateWhenSuppliedAndOmitsWhenNull() throws Exception
+	{
+		configure(true);
+		LiveState state = new LiveState();
+		state.world = 604;
+		state.currentActivityBucket = "woodcutting";
+		state.runEnergy = 77;
+		client.setLiveStateSupplier(() -> state);
+		client.enqueue(EventCategory.LOOT, loot("SeaKing"));
+		server.enqueue(new MockResponse().setResponseCode(200));
+
+		client.flushOnce();
+		RecordedRequest first = server.takeRequest();
+		JsonObject body = parse(first.getBody().readUtf8());
+		assertTrue(body.has("live_state"));
+		assertEquals(604, body.getAsJsonObject("live_state").get("world").getAsInt());
+		assertEquals("woodcutting", body.getAsJsonObject("live_state").get("current_activity_bucket").getAsString());
+		assertEquals(77, body.getAsJsonObject("live_state").get("run_energy").getAsInt());
+
+		clock[0] += 10_000;
+		client.setLiveStateSupplier(() -> null);
+		client.enqueue(EventCategory.LOOT, loot("SeaKing"));
+		server.enqueue(new MockResponse().setResponseCode(200));
+
+		client.flushOnce();
+		RecordedRequest second = server.takeRequest();
+		JsonObject secondBody = parse(second.getBody().readUtf8());
+		assertFalse(secondBody.has("live_state"));
 	}
 
 	private static CollectionLogEntry clog(String rsn, int itemId)

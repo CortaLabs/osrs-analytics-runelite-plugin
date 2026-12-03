@@ -12,9 +12,13 @@ import com.cortalabs.osrs.analytics.collector.CombatAchievementCollector;
 import com.cortalabs.osrs.analytics.collector.DiaryCollector;
 import com.cortalabs.osrs.analytics.collector.EfficiencyCollector;
 import com.cortalabs.osrs.analytics.collector.EquipmentCollector;
-import com.cortalabs.osrs.analytics.collector.FarmingCollector;
+import com.cortalabs.osrs.analytics.collector.DwmsStorageCollector;
+import com.cortalabs.osrs.analytics.collector.NativeStorageCollector;
+import com.cortalabs.osrs.analytics.collector.FarmingObservationCollector;
+import com.cortalabs.osrs.analytics.collector.GeOfferBookCollector;
 import com.cortalabs.osrs.analytics.collector.GeTradeCollector;
 import com.cortalabs.osrs.analytics.collector.LivePositionCollector;
+import com.cortalabs.osrs.analytics.collector.LiveStateCollector;
 import com.cortalabs.osrs.analytics.collector.LootCollector;
 import com.cortalabs.osrs.analytics.collector.NameChangeCollector;
 import com.cortalabs.osrs.analytics.collector.NpcKillCollector;
@@ -22,6 +26,7 @@ import com.cortalabs.osrs.analytics.collector.PanelStateTracker;
 import com.cortalabs.osrs.analytics.collector.QuestCollector;
 import com.cortalabs.osrs.analytics.collector.RegionTimeShareCollector;
 import com.cortalabs.osrs.analytics.collector.SessionCollector;
+import com.cortalabs.osrs.analytics.collector.PlaytimeCollector;
 import com.cortalabs.osrs.analytics.collector.SignalEventCollector;
 import com.cortalabs.osrs.analytics.collector.SlayerCollector;
 import com.cortalabs.osrs.analytics.collector.XpCollector;
@@ -137,6 +142,9 @@ public class AnalyticsPlugin extends Plugin
 	private LivePositionCollector livePositionCollector;
 
 	@Inject
+	private LiveStateCollector liveStateCollector;
+
+	@Inject
 	private EfficiencyCollector efficiencyCollector;
 
 	@Inject
@@ -152,10 +160,22 @@ public class AnalyticsPlugin extends Plugin
 	private SlayerCollector slayerCollector;
 
 	@Inject
+	private PlaytimeCollector playtimeCollector;
+
+	@Inject
 	private NpcKillCollector npcKillCollector;
 
 	@Inject
-	private FarmingCollector farmingCollector;
+	private FarmingObservationCollector farmingObservationCollector;
+
+	@Inject
+	private GeOfferBookCollector geOfferBookCollector;
+
+	@Inject
+	private DwmsStorageCollector dwmsStorageCollector;
+
+	@Inject
+	private NativeStorageCollector nativeStorageCollector;
 
 	@Inject
 	private CollectionLogCollector collectionLogCollector;
@@ -188,13 +208,18 @@ public class AnalyticsPlugin extends Plugin
 			activityCollector,
 			regionTimeShareCollector,
 			livePositionCollector,
+			liveStateCollector,
 			efficiencyCollector,
 			activityClassificationCollector,
 			signalEventCollector,
 			geTradeCollector,
 			slayerCollector,
+			playtimeCollector,
 			npcKillCollector,
-			farmingCollector,
+			farmingObservationCollector,
+			geOfferBookCollector,
+			dwmsStorageCollector,
+			nativeStorageCollector,
 			collectionLogCollector,
 			bankCollector,
 			nameChangeCollector,
@@ -205,6 +230,7 @@ public class AnalyticsPlugin extends Plugin
 		// The tracker witnesses the tile on the client thread; the client pulls the
 		// current value at flush time (off the client thread) via this supplier.
 		analyticsClient.setPositionSupplier(livePositionCollector::currentPosition);
+		analyticsClient.setLiveStateSupplier(liveStateCollector::currentLiveState);
 		panelStateTracker.reset();
 		for (Object collector : collectors)
 		{
@@ -368,9 +394,12 @@ public class AnalyticsPlugin extends Plugin
 		lanes.put("activity_time", on && config.trackActivityClassification());
 		lanes.put("signal_events", on && config.trackSignalEvents());
 		lanes.put("ge_trades", on && config.trackGeTrades());
+		lanes.put("ge_offers", on && config.trackGeTrades());
 		lanes.put("slayer_tasks", on && config.trackSlayerTasks());
 		lanes.put("npc_kills", on && config.trackNpcKills());
 		lanes.put("farming_state", on && config.trackFarmingState());
+		lanes.put("farming_observations", on && config.trackFarmingState());
+		lanes.put("storage_reports", on && config.trackStorage());
 		lanes.put("position", on && config.trackLivePosition());
 		lanes.put("collection_log", on && config.trackCollectionLog());
 		lanes.put("collection_pages", on && config.trackCollectionLog());

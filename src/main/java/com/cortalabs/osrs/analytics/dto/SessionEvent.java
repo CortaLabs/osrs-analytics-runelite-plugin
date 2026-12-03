@@ -5,6 +5,7 @@
 package com.cortalabs.osrs.analytics.dto;
 
 import com.google.gson.annotations.SerializedName;
+import java.util.List;
 
 /**
  * Player session lifecycle event (login / logout / world hop).
@@ -32,4 +33,8 @@ public class SessionEvent extends PluginPayload
 	/** Session duration in seconds; populated for logout events only. */
 	@SerializedName("duration_seconds")
 	public Integer durationSeconds;
+
+	/** RuneLite {@code WorldType} enum names active on this world; omitted when empty. */
+	@SerializedName("world_types")
+	public List<String> worldTypes;
 }

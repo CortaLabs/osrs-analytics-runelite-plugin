@@ -5,9 +5,12 @@
 package com.cortalabs.osrs.analytics.collector;
 
 import com.cortalabs.osrs.analytics.collector.EfficiencyCollector.EfficiencyAccumulator;
+import com.cortalabs.osrs.analytics.collector.EfficiencyCollector.LiveProgress;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -94,5 +97,26 @@ public class EfficiencyCollectorTest
 		assertEquals("account A's hop must not bleed into account B", 0, acc.worldHops());
 		assertEquals(1, acc.durationTicks());
 		assertEquals("AccountB", acc.rsn());
+	}
+
+	@Test
+	public void snapshotProgressReadsLiveTicksNonDestructively()
+	{
+		EfficiencyAccumulator acc = new EfficiencyAccumulator(() -> "sid-live");
+		acc.bindAccount(1L);
+		assertNull(acc.snapshotProgress());
+
+		acc.recordTick(0, 0, 604, "SeaKing");
+		acc.recordTick(EfficiencyCollector.AFK_IDLE_THRESHOLD_TICKS, EfficiencyCollector.AFK_IDLE_THRESHOLD_TICKS, 604, "SeaKing");
+
+		LiveProgress snap = acc.snapshotProgress();
+		assertNotNull(snap);
+		assertEquals("sid-live", snap.sessionId);
+		assertEquals(1, snap.activeTicks);
+		assertEquals(1, snap.idleTicks);
+		assertEquals(2, snap.durationTicks);
+		// Accumulator counters stay intact for eventual logout flush
+		assertEquals(1, acc.activeTicks());
+		assertEquals(1, acc.idleTicks());
 	}
 }

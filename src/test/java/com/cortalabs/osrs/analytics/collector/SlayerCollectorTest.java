@@ -143,4 +143,18 @@ public class SlayerCollectorTest
 		assertNull("account B never had a task to complete",
 			state.observeCleared(ACCOUNT_B, 0, 0));
 	}
+
+	@Test
+	public void confirmationAtLoginSeedsTheTaskSoTheNextKillDoesNotReassign()
+	{
+		SlayerTaskState state = new SlayerTaskState();
+		Transition confirmed = state.observeConfirmed(ACCOUNT_A, "BLACK DEMONS", 87, null, 12, 400);
+		assertEquals(SlayerTransition.CONFIRMED, confirmed.type);
+		assertEquals(Integer.valueOf(87), confirmed.amount);
+		// The per-kill decrement of the same task is silent — no spurious "assigned".
+		assertNull(state.observeActive(ACCOUNT_A, "BLACK DEMONS", 86, null, 12, 400));
+		// A genuinely different task is still an assignment.
+		assertEquals(SlayerTransition.ASSIGNED,
+			state.observeActive(ACCOUNT_A, "GARGOYLES", 180, null, 13, 420).type);
+	}
 }

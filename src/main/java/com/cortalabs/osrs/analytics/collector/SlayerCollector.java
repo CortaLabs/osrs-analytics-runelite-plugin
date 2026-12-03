@@ -13,6 +13,9 @@ import java.util.Objects;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import net.runelite.api.Client;
+import net.runelite.api.GameState;
+import net.runelite.api.events.GameStateChanged;
+import net.runelite.api.events.GameTick;
 import net.runelite.api.events.VarbitChanged;
 import net.runelite.client.eventbus.Subscribe;
 
@@ -107,6 +110,11 @@ public class SlayerCollector
 	private final AnalyticsConfig config;
 	private final SlayerTaskState state = new SlayerTaskState();
 
+	/** Ticks left to attempt the once-per-login task confirmation (0 = none pending). */
+	static final int CONFIRM_ATTEMPT_TICKS = 50;
+	private int confirmTicksLeft;
+	private GameState lastGameState;
+
 	@Inject
 	public SlayerCollector(Client client, AnalyticsClient analytics, AnalyticsConfig config)
 	{
@@ -126,7 +134,53 @@ public class SlayerCollector
 		{
 			return;
 		}
-		recompute();
+		recompute(false);
+	}
+
+	/**
+	 * Arm one task confirmation per login (1.13.0). A world hop re-enters LOGGED_IN
+	 * via HOPPING and is not a new login, so it does not re-arm.
+	 */
+	@Subscribe
+	public void onGameStateChanged(GameStateChanged event)
+	{
+		GameState gameState = event.getGameState();
+		if (gameState == GameState.LOGGED_IN && lastGameState != GameState.HOPPING)
+		{
+			confirmTicksLeft = CONFIRM_ATTEMPT_TICKS;
+		}
+		else if (gameState == GameState.LOGIN_SCREEN)
+		{
+			confirmTicksLeft = 0;
+		}
+		lastGameState = gameState;
+	}
+
+	/**
+	 * Confirm the current task once per login. The login-time varp fire usually
+	 * lands before the RSN is known, so without this an unchanged task is never
+	 * re-observed (the server would keep showing a months-old assignment as current)
+	 * and the first kill after a client restart would re-emit a spurious
+	 * {@code assigned}. Retries for a bounded number of ticks while the RSN or the
+	 * slayer DB tables are not yet available.
+	 */
+	@Subscribe
+	public void onGameTick(GameTick tick)
+	{
+		if (confirmTicksLeft <= 0)
+		{
+			return;
+		}
+		confirmTicksLeft--;
+		if (!config.enabled() || !config.trackSlayerTasks()
+			|| client.getGameState() != GameState.LOGGED_IN)
+		{
+			return;
+		}
+		if (recompute(true))
+		{
+			confirmTicksLeft = 0;
+		}
 	}
 
 	/**
@@ -156,13 +210,13 @@ public class SlayerCollector
 	 * handler, which RuneLite dispatches on the client thread — the DBTable API and
 	 * varp reads require that thread.
 	 */
-	private void recompute()
+	private boolean recompute(boolean confirm)
 	{
 		String rsn = Payloads.rsn(client);
 		if (rsn == null)
 		{
 			// Not attributable yet; leave the tracked task untouched so a later fire still emits.
-			return;
+			return false;
 		}
 		long accountHash = client.getAccountHash();
 		Integer streak = readStreak();
@@ -173,7 +227,7 @@ public class SlayerCollector
 		{
 			// SLAYER_COUNT == 0 => no active task. If we were tracking one, this is its completion.
 			emit(rsn, state.observeCleared(accountHash, streak, points));
-			return;
+			return true;
 		}
 
 		int taskId = client.getVarpValue(VARP_SLAYER_TARGET);
@@ -181,7 +235,7 @@ public class SlayerCollector
 		if (creature == null)
 		{
 			// Cache not loaded / undecodable task id: half-decoded state emits nothing (witnessed-only).
-			return;
+			return false;
 		}
 		int areaId = client.getVarpValue(VARP_SLAYER_AREA);
 		String location = null;
@@ -192,10 +246,13 @@ public class SlayerCollector
 			{
 				// An area is set but its name is not decodable yet: drop the whole update, exactly
 				// like SlayerPlugin's early-return, rather than ship a task with a half-known location.
-				return;
+				return false;
 			}
 		}
-		emit(rsn, state.observeActive(accountHash, creature, amount, location, streak, points));
+		emit(rsn, confirm
+			? state.observeConfirmed(accountHash, creature, amount, location, streak, points)
+			: state.observeActive(accountHash, creature, amount, location, streak, points));
+		return true;
 	}
 
 	/** Streak is master-scoped: Krystilia (index 7) reports the wilderness streak varbit. */
@@ -350,6 +407,23 @@ public class SlayerCollector
 				return null;
 			}
 			return new Transition(SlayerTaskUpdate.SlayerTransition.ASSIGNED,
+				creature, amount, location, streak, points);
+		}
+
+		/**
+		 * Once-per-login confirmation of an active task: always emits a
+		 * {@code confirmed} transition (amount = remaining) and seeds the tracked
+		 * identity, so the next per-kill re-observation of the same task stays silent
+		 * instead of re-emitting {@code assigned}.
+		 */
+		Transition observeConfirmed(long accountHash, String creature, Integer amount,
+			String location, Integer streak, Integer points)
+		{
+			clearIfAccountChanged(accountHash);
+			this.haveTask = true;
+			this.creature = creature;
+			this.location = location;
+			return new Transition(SlayerTaskUpdate.SlayerTransition.CONFIRMED,
 				creature, amount, location, streak, points);
 		}
 

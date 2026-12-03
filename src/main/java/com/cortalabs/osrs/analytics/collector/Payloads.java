@@ -8,9 +8,17 @@ import com.cortalabs.osrs.analytics.dto.PluginPayload;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.List;
 import java.util.Properties;
 import net.runelite.api.Client;
+import net.runelite.api.coords.WorldPoint;
+import net.runelite.api.coords.LocalPoint;
+import net.runelite.api.WorldView;
 import net.runelite.api.Player;
+import net.runelite.api.WorldType;
 
 /**
  * Shared helpers for populating the common {@link PluginPayload} fields from
@@ -41,6 +49,10 @@ public final class Payloads
 
 	/** RuneLite pads display names with a non-breaking space; normalize it out. */
 	private static final char NBSP = ' ';
+	/** Minimum legal OSRS world number accepted by Catherby backend constraints. */
+	public static final int MIN_WORLD = 300;
+	/** Maximum legal OSRS world number accepted by Catherby backend constraints. */
+	public static final int MAX_WORLD = 999;
 
 	private Payloads()
 	{
@@ -107,16 +119,79 @@ public final class Payloads
 		return name;
 	}
 
+	/** Return whether a world number is within the accepted OSRS range (300-999). */
+	public static boolean isValidWorld(int world)
+	{
+		return world >= MIN_WORLD && world <= MAX_WORLD;
+	}
+
+	/**
+	 * Read the client's active {@link WorldType} tags as sorted enum names, or {@code null}
+	 * when unavailable/empty so Gson omits the optional field cleanly.
+	 */
+	public static List<String> worldTypes(Client client)
+	{
+		if (client == null)
+		{
+			return null;
+		}
+		EnumSet<WorldType> types = client.getWorldType();
+		if (types == null || types.isEmpty())
+		{
+			return null;
+		}
+		List<String> names = new ArrayList<>(types.size());
+		for (WorldType type : types)
+		{
+			if (type != null)
+			{
+				names.add(type.name());
+			}
+		}
+		if (names.isEmpty())
+		{
+			return null;
+		}
+		Collections.sort(names);
+		return names;
+	}
+
 	/**
 	 * Stamp the common payload fields. {@code world} is included only when it is
-	 * within the backend's accepted 300-600 range (otherwise left null, which is
+	 * within the backend's accepted 300-999 range (otherwise left null, which is
 	 * valid for every payload except session events).
 	 */
+	/**
+	 * The player's REAL map location. Inside an instance (POH, bosses, raids…)
+	 * {@code getWorldLocation()} returns synthetic instance coordinates (x >= 6400) that
+	 * no map reference can name; {@code fromLocalInstance} maps them to the template
+	 * tile they were copied from, and is identical outside instances. Sub-world-views
+	 * (a Sailing boat deck) keep {@code getWorldLocation()}.
+	 */
+	public static WorldPoint playerLocation(Client client, Player player)
+	{
+		if (player == null)
+		{
+			return null;
+		}
+		WorldView view = player.getWorldView();
+		LocalPoint local = player.getLocalLocation();
+		if (local != null && (view == null || view.isTopLevel()))
+		{
+			WorldPoint real = WorldPoint.fromLocalInstance(client, local);
+			if (real != null)
+			{
+				return real;
+			}
+		}
+		return player.getWorldLocation();
+	}
+
 	public static void base(PluginPayload payload, Client client, String rsn)
 	{
 		payload.rsn = rsn;
 		int world = client.getWorld();
-		payload.world = (world >= 300 && world <= 600) ? Integer.valueOf(world) : null;
+		payload.world = isValidWorld(world) ? Integer.valueOf(world) : null;
 		payload.timestamp = isoNow();
 		payload.pluginVersion = PLUGIN_VERSION;
 	}

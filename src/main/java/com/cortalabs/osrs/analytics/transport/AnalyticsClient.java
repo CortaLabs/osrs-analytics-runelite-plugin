@@ -15,8 +15,12 @@ import com.cortalabs.osrs.analytics.dto.DiaryProgress;
 import com.cortalabs.osrs.analytics.dto.EfficiencyEnvelope;
 import com.cortalabs.osrs.analytics.dto.EquipmentState;
 import com.cortalabs.osrs.analytics.dto.FarmingState;
+import com.cortalabs.osrs.analytics.dto.StorageReport;
+import com.cortalabs.osrs.analytics.dto.FarmingObservation;
+import com.cortalabs.osrs.analytics.dto.GeOffers;
 import com.cortalabs.osrs.analytics.dto.GeTrade;
 import com.cortalabs.osrs.analytics.dto.LivePosition;
+import com.cortalabs.osrs.analytics.dto.LiveState;
 import com.cortalabs.osrs.analytics.dto.LootDrop;
 import com.cortalabs.osrs.analytics.dto.NpcKillCounts;
 import com.cortalabs.osrs.analytics.dto.PluginPayload;
@@ -182,6 +186,7 @@ public class AnalyticsClient
 	 * read on the scheduler thread in {@link #positionEvent}. Never touches the client.
 	 */
 	private volatile Supplier<LivePosition> positionSupplier;
+	private volatile Supplier<LiveState> liveStateSupplier;
 	/**
 	 * Last valid account envelope witnessed by enqueue(). It gives a quiet-game
 	 * position heartbeat the same RSN/world/version authority as the most recent
@@ -219,6 +224,15 @@ public class AnalyticsClient
 	public void setPositionSupplier(Supplier<LivePosition> positionSupplier)
 	{
 		this.positionSupplier = positionSupplier;
+	}
+
+	/**
+	 * Provide the source of the per-post {@code live_state} heartbeat block. Polled
+	 * once per batch on the scheduler thread and omitted when {@code null}.
+	 */
+	public void setLiveStateSupplier(Supplier<LiveState> liveStateSupplier)
+	{
+		this.liveStateSupplier = liveStateSupplier;
 	}
 
 	/**
@@ -615,12 +629,26 @@ public class AnalyticsClient
 				case FARMING_STATE:
 					batch.farmingState = add(batch.farmingState, (FarmingState) p);
 					break;
+				case STORAGE_REPORT:
+					batch.storageReports = add(batch.storageReports, (StorageReport) p);
+					break;
+				case FARMING_OBSERVATION:
+					batch.farmingObservations = add(batch.farmingObservations, (FarmingObservation) p);
+					break;
+				case GE_OFFERS:
+					batch.geOffers = add(batch.geOffers, (GeOffers) p);
+					break;
 				case POSITION:
 					batch.position = e.position();
 					break;
 				default:
 					break;
 			}
+		}
+		Supplier<LiveState> stateSupplier = liveStateSupplier;
+		if (stateSupplier != null)
+		{
+			batch.liveState = stateSupplier.get();
 		}
 		return batch;
 	}
