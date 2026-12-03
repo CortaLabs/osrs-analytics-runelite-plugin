@@ -18,6 +18,7 @@ import com.cortalabs.osrs.analytics.dto.FarmingState;
 import com.cortalabs.osrs.analytics.dto.StorageReport;
 import com.cortalabs.osrs.analytics.dto.FarmingObservation;
 import com.cortalabs.osrs.analytics.dto.GeOffers;
+import com.cortalabs.osrs.analytics.dto.QuestHelperObservation;
 import com.cortalabs.osrs.analytics.dto.GeTrade;
 import com.cortalabs.osrs.analytics.dto.LivePosition;
 import com.cortalabs.osrs.analytics.dto.LiveState;
@@ -635,6 +636,9 @@ public class AnalyticsClient
 				case FARMING_OBSERVATION:
 					batch.farmingObservations = add(batch.farmingObservations, (FarmingObservation) p);
 					break;
+				case QUEST_HELPER_OBSERVATION:
+					batch.questHelperObservations = add(batch.questHelperObservations, (QuestHelperObservation) p);
+					break;
 				case GE_OFFERS:
 					batch.geOffers = add(batch.geOffers, (GeOffers) p);
 					break;
@@ -648,7 +652,11 @@ public class AnalyticsClient
 		Supplier<LiveState> stateSupplier = liveStateSupplier;
 		if (stateSupplier != null)
 		{
-			batch.liveState = stateSupplier.get();
+			LiveState snapshot = stateSupplier.get();
+			if (snapshot != null && rsn.equals(snapshot.observedRsn))
+			{
+				batch.liveState = snapshot;
+			}
 		}
 		return batch;
 	}

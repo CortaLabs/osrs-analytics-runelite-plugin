@@ -11,6 +11,46 @@ Two repos are involved:
 
 ---
 
+## Optional Quest Helper compatibility test (Analytics 1.17+)
+
+The plugin has no Quest Helper dependency. To test the compatibility boundary
+against a real Hub artifact, set `CATHERBY_QH_TEST_JAR` to the absolute path of
+the installed `quest-helper_*.jar` and run:
+
+```bash
+./gradlew test --tests '*QuestHelper*Test'
+```
+
+Without that environment variable the real-JAR case is skipped; the
+standalone collector and missing-plugin cases still run. The real-JAR case
+was verified with Quest Helper 4.18.1 and RuneLite 1.13.9. It sets
+already-resolved branches on upstream helper objects without running the
+game or evaluating quest conditions.
+
+To verify in-game, deploy the backend first. With Analytics 1.17 loaded,
+enable **Live Quest Helper** in Analytics, select a helper, and call
+`get_quest_context(account_name)` on Catherby MCP. Compare its instruction
+and panel candidate to the on-screen helper. Switch or stop the helper;
+the old instruction should no longer appear once the next batch is accepted.
+
+## Dungeon Guide checks (Analytics 1.18)
+
+Deploy the compatible Catherby backend before loading this JAR. With **Live Quest Helper**
+and **Equipment & inventory** enabled, keep the same loadout across two quest samples:
+the quest read should report `loadout.status = quantity_sets_reconfirmed` without
+advancing the equipment snapshot timestamp. Change one item or stack, then verify
+the updated quantities and matching readout after the next batch. Hop worlds and
+check that new equipment is sampled; log out and check that the old quest instruction
+is only available in history. When a quest-specific literal option matches a visible
+game dialogue, compare `matching_dialogue_choices` with the menu. A match is not proof
+that conditional Quest Helper gating selected that option.
+
+Analytics 1.18.1 also recognizes the exact upstream `PuzzleWrapperStep` renderer.
+On a quest already at that wrapper, compare MCP with Quest Helper's hint on and
+off. The installed-JAR fixture exercises hints off (including a stale solver
+child), hints on with a resolved child, and hints on before a child resolves.
+Unknown custom renderers still return unresolved; no puzzle is solved by Analytics.
+
 ## 1. Start the backend
 
 The API listens on `:8000` and mounts the plugin routes under `/api/v1/plugin`.

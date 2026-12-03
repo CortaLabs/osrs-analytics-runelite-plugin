@@ -45,5 +45,6 @@ public enum EventCategory
 	// Hill 5 raw farming transmit varbits (1.15.0), appended to preserve every ordinal.
 	FARMING_OBSERVATION,
 	// Hill 7 Grand Exchange offer book (1.16.0), appended to preserve every ordinal.
-	GE_OFFERS
+	GE_OFFERS,
+	QUEST_HELPER_OBSERVATION
 }
