@@ -90,4 +90,7 @@ public class BatchPayload extends PluginPayload
 
 	@SerializedName("quest_helper_observations")
 	public List<QuestHelperObservation> questHelperObservations;
+
+	@SerializedName("combat_attempts")
+	public List<CombatAttempt> combatAttempts;
 }

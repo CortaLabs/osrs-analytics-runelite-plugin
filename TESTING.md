@@ -33,6 +33,19 @@ enable **Live Quest Helper** in Analytics, select a helper, and call
 and panel candidate to the on-screen helper. Switch or stop the helper;
 the old instruction should no longer appear once the next batch is accepted.
 
+## Combat recorder checks (Analytics 1.19 candidate)
+
+Use a compatible backend with the combat recording migration. Turn on **Combat
+recorder (experimental)**; it is off by default. Fight a Giant rat or Scurrius
+normally, then end the engagement and wait for batch flush. Open
+`get_combat_context` history and one attempt: compare the target, outcome, visible
+hits, movement, and protection samples. A recorded target death is not a credited
+kill. Verify the profile uses only that account's windows and another account
+cannot fetch the attempt ID. Disable the toggle and confirm no new recording is
+collected. Repeat recorder-off and recorder-on in the same arena and compare
+frame-time tails; fixture tests do not prove the game performance budget.
+Reference cue mappings identify candidate attack styles, not exact prayer timing.
+
 ## Dungeon Guide checks (Analytics 1.18)
 
 Deploy the compatible Catherby backend before loading this JAR. With **Live Quest Helper**

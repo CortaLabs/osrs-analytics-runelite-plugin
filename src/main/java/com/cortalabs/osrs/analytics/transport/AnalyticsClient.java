@@ -19,6 +19,7 @@ import com.cortalabs.osrs.analytics.dto.StorageReport;
 import com.cortalabs.osrs.analytics.dto.FarmingObservation;
 import com.cortalabs.osrs.analytics.dto.GeOffers;
 import com.cortalabs.osrs.analytics.dto.QuestHelperObservation;
+import com.cortalabs.osrs.analytics.dto.CombatAttempt;
 import com.cortalabs.osrs.analytics.dto.GeTrade;
 import com.cortalabs.osrs.analytics.dto.LivePosition;
 import com.cortalabs.osrs.analytics.dto.LiveState;
@@ -242,8 +243,17 @@ public class AnalyticsClient
 	 */
 	public void configure(String baseUrl, String apiKey, boolean enabled, int maxBatchEvents, int maxQueueSize)
 	{
-		this.baseUrl = stripTrailingSlash(baseUrl == null ? "" : baseUrl.trim());
-		this.apiKey = apiKey == null ? "" : apiKey.trim();
+		String endpoint = stripTrailingSlash(baseUrl == null ? "" : baseUrl.trim());
+		String credential = apiKey == null ? "" : apiKey.trim();
+		synchronized (lock)
+		{
+			if (!Objects.equals(this.baseUrl, endpoint) || !Objects.equals(this.apiKey, credential))
+			{
+				queue.removeIf(event -> event.getCategory() == EventCategory.COMBAT_ATTEMPT);
+			}
+			this.baseUrl = endpoint;
+			this.apiKey = credential;
+		}
 		this.enabled = enabled;
 		this.maxBatchEvents = Math.max(1, maxBatchEvents);
 		this.maxQueueSize = Math.max(1, maxQueueSize);
@@ -305,10 +315,22 @@ public class AnalyticsClient
 		{
 			return;
 		}
-		heartbeatContext = copyContext(payload);
 		QueuedEvent event = new QueuedEvent(category, payload);
 		synchronized (lock)
 		{
+			if (category == EventCategory.COMBAT_ATTEMPT)
+			{
+				if (!combatRecordingEnabled) return;
+				if (combatBacklogFull())
+				{
+					log.debug("Combat upload backlogged; dropping a completed recording");
+					return;
+				}
+			}
+			else
+			{
+				heartbeatContext = copyContext(payload);
+			}
 			while (queue.size() >= maxQueueSize)
 			{
 				queue.pollFirst();
@@ -316,6 +338,30 @@ public class AnalyticsClient
 			}
 			queue.addLast(event);
 		}
+	}
+
+	// Bound disconnected memory independently of the ordinary 5,000-event queue.
+	private static final int MAX_QUEUED_COMBAT_ATTEMPTS = 4;
+	private volatile boolean combatRecordingEnabled;
+
+	public void setCombatRecordingEnabled(boolean enabled)
+	{
+		synchronized (lock)
+		{
+			combatRecordingEnabled = enabled;
+			if (!enabled) queue.removeIf(e -> e.getCategory() == EventCategory.COMBAT_ATTEMPT);
+		}
+	}
+
+	/** Called only under lock, and only on completed attempt enqueue/retry. */
+	private boolean combatBacklogFull()
+	{
+		int waiting = 0;
+		for (QueuedEvent queued : queue)
+		{
+			if (queued.getCategory() == EventCategory.COMBAT_ATTEMPT && ++waiting == MAX_QUEUED_COMBAT_ATTEMPTS) return true;
+		}
+		return false;
 	}
 
 	private void safeFlush()
@@ -355,12 +401,16 @@ public class AnalyticsClient
 		{
 			while (drained.size() < maxBatchEvents)
 			{
-				QueuedEvent e = queue.pollFirst();
-				if (e == null)
+				QueuedEvent e = queue.peekFirst();
+				if (e == null) break;
+				if (e.getCategory() == EventCategory.COMBAT_ATTEMPT)
 				{
-					break;
+					if (!drained.isEmpty()) break;
+					queue.pollFirst();
+					if (combatRecordingEnabled) drained.add(e);
+					break; // a large completed recording has its own bounded batch
 				}
-				drained.add(e);
+				drained.add(queue.pollFirst());
 			}
 		}
 		if (drained.isEmpty())
@@ -391,7 +441,9 @@ public class AnalyticsClient
 			log.debug("Dropping {} telemetry event(s) with no RSN", group.size());
 			return;
 		}
-		if (!hasPosition(group) && group.size() < maxBatchEvents)
+		boolean combatOnly = group.get(0).getCategory() == EventCategory.COMBAT_ATTEMPT;
+		if (combatOnly && !combatRecordingEnabled) return;
+		if (!combatOnly && !hasPosition(group) && group.size() < maxBatchEvents)
 		{
 			QueuedEvent position = positionEvent(group.get(0).getPayload());
 			if (position != null)
@@ -639,6 +691,9 @@ public class AnalyticsClient
 				case QUEST_HELPER_OBSERVATION:
 					batch.questHelperObservations = add(batch.questHelperObservations, (QuestHelperObservation) p);
 					break;
+				case COMBAT_ATTEMPT:
+					batch.combatAttempts = add(batch.combatAttempts, (CombatAttempt) p);
+					break;
 				case GE_OFFERS:
 					batch.geOffers = add(batch.geOffers, (GeOffers) p);
 					break;
@@ -650,7 +705,7 @@ public class AnalyticsClient
 			}
 		}
 		Supplier<LiveState> stateSupplier = liveStateSupplier;
-		if (stateSupplier != null)
+		if (stateSupplier != null && batch.combatAttempts == null)
 		{
 			LiveState snapshot = stateSupplier.get();
 			if (snapshot != null && rsn.equals(snapshot.observedRsn))
@@ -710,7 +765,11 @@ public class AnalyticsClient
 		{
 			for (int i = events.size() - 1; i >= 0; i--)
 			{
-				queue.addFirst(events.get(i));
+				QueuedEvent event = events.get(i);
+				if (event.getCategory() != EventCategory.COMBAT_ATTEMPT || (combatRecordingEnabled && !combatBacklogFull()))
+				{
+					queue.addFirst(event);
+				}
 			}
 			// Requeue must stay bounded by the queue cap. Unlike enqueue() (which
 			// drops the OLDEST), here we drop the NEWEST excess so the just-requeued
